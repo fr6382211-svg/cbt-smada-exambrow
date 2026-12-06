@@ -25,6 +25,9 @@
   const btnTogglePause = document.getElementById("btnTogglePause");
 
   const deviceCount = document.getElementById("deviceCount");
+  const countActiveDevices = document.getElementById("countActiveDevices");
+  const countRevokedDevices = document.getElementById("countRevokedDevices");
+  const deviceStatusFilter = document.getElementById("deviceStatusFilter");
   const deviceSearch = document.getElementById("deviceSearch");
   const btnRefreshDevices = document.getElementById("btnRefreshDevices");
   const devicesTableBody = document.getElementById("devicesTableBody");
@@ -205,11 +208,21 @@
 
   function renderDevicesTable() {
     const q = (deviceSearch.value || "").trim().toLowerCase();
+    const statusMode = deviceStatusFilter ? deviceStatusFilter.value : "all";
+
+    const totalActive = allDevices.filter((r) => !r.is_revoked).length;
+    const totalRevoked = allDevices.filter((r) => Boolean(r.is_revoked)).length;
+    if (countActiveDevices) countActiveDevices.textContent = String(totalActive);
+    if (countRevokedDevices) countRevokedDevices.textContent = String(totalRevoked);
+
     const filtered = allDevices.filter((row) => {
+      if (statusMode === "active" && row.is_revoked) return false;
+      if (statusMode === "revoked" && !row.is_revoked) return false;
       if (!q) return true;
       return (
         String(row.device_id || "").toLowerCase().includes(q) ||
         String(row.device_model || "").toLowerCase().includes(q) ||
+        String(row.device_label || "").toLowerCase().includes(q) ||
         String(row.activated_token || "").toLowerCase().includes(q)
       );
     });
@@ -217,7 +230,7 @@
     deviceCount.textContent = String(filtered.length);
 
     if (filtered.length === 0) {
-      devicesTableBody.innerHTML = '<tr><td colspan="7" style="color: #64748b;">Belum ada perangkat terdaftar.</td></tr>';
+      devicesTableBody.innerHTML = '<tr><td colspan="7" style="color: #64748b;">Tidak ada perangkat yang cocok.</td></tr>';
       return;
     }
 
@@ -227,21 +240,35 @@
 
       const tdId = document.createElement("td");
       tdId.style.fontFamily = "monospace";
+      tdId.style.fontSize = "12px";
       tdId.textContent = row.device_id;
 
       const tdModel = document.createElement("td");
-      tdModel.textContent = row.device_model || "-";
+      const modelTitle = document.createElement("div");
+      modelTitle.style.fontWeight = "600";
+      modelTitle.textContent = `${row.device_model || "-"} (v${row.app_version || "1.0"})`;
+      tdModel.appendChild(modelTitle);
+      if (row.device_label) {
+        const labelSub = document.createElement("div");
+        labelSub.style.fontSize = "12px";
+        labelSub.style.color = "#1b7a43";
+        labelSub.style.fontWeight = "600";
+        labelSub.textContent = `🏷 ${row.device_label}`;
+        tdModel.appendChild(labelSub);
+      }
 
       const tdTok = document.createElement("td");
       tdTok.style.fontWeight = "700";
       tdTok.textContent = row.activated_token || "-";
 
-      const tdVer = document.createElement("td");
-      tdVer.textContent = row.app_version || "-";
-
       const tdDate = document.createElement("td");
       tdDate.textContent = row.activated_at
         ? new Date(row.activated_at).toLocaleString("id-ID")
+        : "-";
+
+      const tdLastSeen = document.createElement("td");
+      tdLastSeen.textContent = row.last_verified_at
+        ? new Date(row.last_verified_at).toLocaleString("id-ID")
         : "-";
 
       const tdStatus = document.createElement("td");
@@ -253,6 +280,13 @@
       const tdAct = document.createElement("td");
       const btnWrap = document.createElement("div");
       btnWrap.className = "btn-row";
+      btnWrap.style.gap = "6px";
+
+      const btnLabel = document.createElement("button");
+      btnLabel.type = "button";
+      btnLabel.className = "btn btn-sm btn-secondary";
+      btnLabel.textContent = "Label";
+      btnLabel.addEventListener("click", () => editDeviceLabel(row.device_id, row.device_label || ""));
 
       const btnRevoke = document.createElement("button");
       btnRevoke.type = "button";
@@ -266,15 +300,41 @@
       btnDelete.textContent = "Hapus";
       btnDelete.addEventListener("click", () => deleteDevice(row.device_id));
 
-      btnWrap.append(btnRevoke, btnDelete);
+      btnWrap.append(btnLabel, btnRevoke, btnDelete);
       tdAct.appendChild(btnWrap);
 
-      tr.append(tdId, tdModel, tdTok, tdVer, tdDate, tdStatus, tdAct);
+      tr.append(tdId, tdModel, tdTok, tdDate, tdLastSeen, tdStatus, tdAct);
       devicesTableBody.appendChild(tr);
     }
   }
 
+  async function editDeviceLabel(deviceId, currentLabel) {
+    const nextLabel = prompt(`Beri label/nama pemilik untuk perangkat ${deviceId}:`, currentLabel || "");
+    if (nextLabel === null) return;
+    try {
+      const res = await apiFetch(
+        `/rest/v1/app_device_activations?device_id=eq.${encodeURIComponent(deviceId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ device_label: nextLabel.trim() })
+        }
+      );
+      if (!res.ok) {
+        showAlert("Gagal menyimpan label perangkat. Pastikan supabase/schema.sql terbaru sudah dijalankan.", "error");
+        return;
+      }
+      showAlert(`Label perangkat ${deviceId} disimpan.`, "success");
+      await loadDevices();
+    } catch (_) {
+      // handled
+    }
+  }
+
   async function toggleDeviceRevoked(deviceId, revoked) {
+    const actionLabel = revoked ? "memblokir" : "memulihkan";
+    if (revoked && !confirm(`Blokir perangkat ${deviceId}? Aplikasi di perangkat ini akan langsung terkunci.`)) {
+      return;
+    }
     try {
       const res = await apiFetch(
         `/rest/v1/app_device_activations?device_id=eq.${encodeURIComponent(deviceId)}`,
@@ -284,10 +344,15 @@
         }
       );
       if (!res.ok) {
-        showAlert("Gagal mengubah status perangkat.", "error");
+        showAlert(`Gagal ${actionLabel} perangkat.`, "error");
         return;
       }
-      showAlert(`Status perangkat ${deviceId} berhasil diperbarui.`, "success");
+      showAlert(
+        revoked
+          ? `Perangkat ${deviceId} DIBLOKIR. Aplikasi pada perangkat tersebut akan otomatis terkunci.`
+          : `Perangkat ${deviceId} DIPULIHKAN dan dapat digunakan kembali.`,
+        "success"
+      );
       await loadDevices();
     } catch (_) {
       // handled
@@ -295,7 +360,7 @@
   }
 
   async function deleteDevice(deviceId) {
-    if (!confirm(`Hapus catatan perangkat ${deviceId}? Perangkat tersebut harus memasukkan kode verifikasi lagi jika data aplikasi di-reset.`)) {
+    if (!confirm(`Hapus perangkat ${deviceId}? Perangkat ini harus memasukkan kode verifikasi awal lagi saat membuka aplikasi.`)) {
       return;
     }
     try {
@@ -307,7 +372,7 @@
         showAlert("Gagal menghapus perangkat.", "error");
         return;
       }
-      showAlert(`Perangkat ${deviceId} dihapus.`, "success");
+      showAlert(`Perangkat ${deviceId} dihapus — aplikasi pada perangkat tersebut akan diminta verifikasi ulang.`, "success");
       await loadDevices();
     } catch (_) {
       // handled
@@ -442,8 +507,17 @@
     }
   });
 
+  if (deviceStatusFilter) {
+    deviceStatusFilter.addEventListener("change", renderDevicesTable);
+  }
   deviceSearch.addEventListener("input", renderDevicesTable);
   btnRefreshDevices.addEventListener("click", loadDevices);
+
+  setInterval(() => {
+    if (currentSession && currentSession.access_token) {
+      loadDevices();
+    }
+  }, 10000);
 
   updateAuthUi();
 })();

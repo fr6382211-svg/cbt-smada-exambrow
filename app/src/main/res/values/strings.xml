@@ -57,4 +57,10 @@
     <string name="msg_activation_verified_badge">✅ Perangkat Terverifikasi Permanen</string>
     <string name="msg_activation_server_unconfigured">Server verifikasi belum siap. Jalankan skrip supabase/schema.sql di Supabase terlebih dahulu.</string>
     <string name="msg_activation_network_error">Gagal terhubung ke server verifikasi. Periksa koneksi internet Anda.</string>
+    <string name="blocked_device_title">Perangkat Diblokir Admin</string>
+    <string name="blocked_device_default_msg">Akses aplikasi pada perangkat ini sedang diblokir oleh admin. Silakan hubungi pengawas atau admin.</string>
+    <string name="btn_recheck_device_status">CEK STATUS ULANG</string>
+    <string name="msg_device_restored">Perangkat telah dipulihkan oleh admin.</string>
+    <string name="msg_device_reset_by_admin">Aktivasi perangkat direset admin. Silakan masukkan kode verifikasi baru.</string>
+    <string name="msg_device_still_blocked">Perangkat masih diblokir oleh admin.</string>
 </resources>

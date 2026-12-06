@@ -67,6 +67,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvActivationError: TextView
     private lateinit var btnVerifyActivation: MaterialButton
     private lateinit var progressActivation: ProgressBar
+    private lateinit var cardDeviceBlocked: MaterialCardView
+    private lateinit var tvBlockedDeviceMessage: TextView
+    private lateinit var tvBlockedDeviceId: TextView
+    private lateinit var btnRecheckDeviceStatus: MaterialButton
+    private lateinit var progressRecheckStatus: ProgressBar
 
     private lateinit var btnMasukUjian: MaterialButton
     private lateinit var btnRefresh: ImageButton
@@ -137,7 +142,14 @@ class MainActivity : AppCompatActivity() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            runOnUiThread { refreshNetworkDisplay() }
+            runOnUiThread {
+                refreshNetworkDisplay()
+                if (deviceActivationStore.isActivatedForDevice(currentDeviceId) ||
+                    deviceActivationStore.isRevokedForDevice(currentDeviceId)
+                ) {
+                    syncDeviceStatusWithServer(showUserFeedback = false)
+                }
+            }
         }
 
         override fun onLost(network: Network) {
@@ -200,6 +212,11 @@ class MainActivity : AppCompatActivity() {
         tvActivationError = findViewById(R.id.tvActivationError)
         btnVerifyActivation = findViewById(R.id.btnVerifyActivation)
         progressActivation = findViewById(R.id.progressActivation)
+        cardDeviceBlocked = findViewById(R.id.cardDeviceBlocked)
+        tvBlockedDeviceMessage = findViewById(R.id.tvBlockedDeviceMessage)
+        tvBlockedDeviceId = findViewById(R.id.tvBlockedDeviceId)
+        btnRecheckDeviceStatus = findViewById(R.id.btnRecheckDeviceStatus)
+        progressRecheckStatus = findViewById(R.id.progressRecheckStatus)
 
         btnMasukUjian = findViewById(R.id.btnMasukUjian)
         btnRefresh = findViewById(R.id.btnRefresh)
@@ -375,6 +392,10 @@ class MainActivity : AppCompatActivity() {
             verifyInitialActivationCode()
         }
 
+        btnRecheckDeviceStatus.setOnClickListener {
+            syncDeviceStatusWithServer(showUserFeedback = true)
+        }
+
         etActivationCode.setOnEditorActionListener { _, actionId, event ->
             val isDoneAction = actionId == EditorInfo.IME_ACTION_DONE ||
                 actionId == EditorInfo.IME_ACTION_GO ||
@@ -393,13 +414,19 @@ class MainActivity : AppCompatActivity() {
         btnMasukUjian.setOnClickListener {
             if (!deviceActivationStore.isActivatedForDevice(currentDeviceId)) {
                 refreshActivationUiState()
-                showToast(R.string.msg_activation_empty)
+                val msgRes = if (deviceActivationStore.isRevokedForDevice(currentDeviceId)) {
+                    R.string.msg_device_still_blocked
+                } else {
+                    R.string.msg_activation_empty
+                }
+                showToast(msgRes)
                 return@setOnClickListener
             }
             if (!periksaIzinOverlay(showToastWhenMissing = true)) {
                 return@setOnClickListener
             }
             mulaiUjian()
+            syncDeviceStatusWithServer(showUserFeedback = false)
         }
 
         btnRefresh.setOnClickListener {
@@ -451,22 +478,152 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshActivationUiState() {
+        val shortId = AppActivationClient.formatShortDeviceId(currentDeviceId)
+        val isRevoked = deviceActivationStore.isRevokedForDevice(currentDeviceId)
         val isActivated = deviceActivationStore.isActivatedForDevice(currentDeviceId)
-        if (isActivated) {
-            cardActivation.visibility = View.GONE
-            tvDeviceVerifiedBadge.visibility = View.VISIBLE
-            btnMasukUjian.visibility = View.VISIBLE
-            btnMasukUjian.isEnabled = true
-        } else {
-            cardActivation.visibility = View.VISIBLE
-            tvDeviceVerifiedBadge.visibility = View.GONE
-            btnMasukUjian.visibility = View.GONE
-            btnMasukUjian.isEnabled = false
-            tvActivationDeviceId.text = getString(
-                R.string.activation_device_id_format,
-                AppActivationClient.formatShortDeviceId(currentDeviceId)
-            )
+
+        when {
+            isRevoked -> {
+                cardDeviceBlocked.visibility = View.VISIBLE
+                cardActivation.visibility = View.GONE
+                tvDeviceVerifiedBadge.visibility = View.GONE
+                btnMasukUjian.visibility = View.GONE
+                btnMasukUjian.isEnabled = false
+
+                val reason = deviceActivationStore.getRevokedReason()
+                tvBlockedDeviceMessage.text = reason.ifEmpty {
+                    getString(R.string.blocked_device_default_msg)
+                }
+                tvBlockedDeviceId.text = getString(R.string.activation_device_id_format, shortId)
+
+                if (isUjianAktif) {
+                    keluarKeLayarUtamaKarenaBlokirAdmin()
+                }
+            }
+            isActivated -> {
+                cardDeviceBlocked.visibility = View.GONE
+                cardActivation.visibility = View.GONE
+                tvDeviceVerifiedBadge.visibility = View.VISIBLE
+                btnMasukUjian.visibility = View.VISIBLE
+                btnMasukUjian.isEnabled = true
+            }
+            else -> {
+                cardDeviceBlocked.visibility = View.GONE
+                cardActivation.visibility = View.VISIBLE
+                tvDeviceVerifiedBadge.visibility = View.GONE
+                btnMasukUjian.visibility = View.GONE
+                btnMasukUjian.isEnabled = false
+                tvActivationDeviceId.text = getString(R.string.activation_device_id_format, shortId)
+
+                if (isUjianAktif) {
+                    keluarKeLayarUtamaKarenaBlokirAdmin()
+                }
+            }
         }
+    }
+
+    private fun keluarKeLayarUtamaKarenaBlokirAdmin() {
+        mainHandler.removeCallbacks(clearUnlockGraceRunnable)
+        isUjianAktif = false
+        isSedangBukaBlokir = false
+        examPinningController.releaseForOfficialExit(this, activeDialogs)
+        layoutWebView.visibility = View.GONE
+        layoutBlokir.visibility = View.GONE
+        layoutInput.visibility = View.VISIBLE
+        ViewCompat.requestApplyInsets(rootContainer)
+    }
+
+    private fun setRecheckLoading(loading: Boolean) {
+        btnRecheckDeviceStatus.isEnabled = !loading
+        progressRecheckStatus.visibility = if (loading) View.VISIBLE else View.GONE
+    }
+
+    private fun syncDeviceStatusWithServer(showUserFeedback: Boolean) {
+        val wasActivated = deviceActivationStore.isActivatedForDevice(currentDeviceId)
+        val wasRevoked = deviceActivationStore.isRevokedForDevice(currentDeviceId)
+        if (!wasActivated && !wasRevoked && !showUserFeedback) return
+
+        if (showUserFeedback) {
+            setRecheckLoading(true)
+        }
+
+        val supabaseUrl = getString(R.string.supabase_url)
+        val publishableKey = getString(R.string.supabase_publishable_key)
+        val rpcUrl = AppActivationClient.buildCheckStatusRpcUrl(supabaseUrl)
+        val payloadJson = AppActivationClient.buildCheckStatusRequestJson(currentDeviceId)
+
+        val request = object : StringRequest(
+            Request.Method.POST,
+            rpcUrl,
+            { response ->
+                if (showUserFeedback) setRecheckLoading(false)
+                when (val result = AppActivationClient.parseDeviceStatusResponse(response)) {
+                    is AppActivationClient.DeviceStatusResult.Active -> {
+                        if (wasRevoked) {
+                            deviceActivationStore.setRevokedForDevice(currentDeviceId, false)
+                            refreshActivationUiState()
+                            showToast(R.string.msg_device_restored)
+                        } else if (!wasActivated && result.activatedAt.isNotEmpty()) {
+                            deviceActivationStore.saveActivation(
+                                deviceId = currentDeviceId,
+                                tokenCode = "SYNCED",
+                                activatedAt = result.activatedAt
+                            )
+                            refreshActivationUiState()
+                        }
+                    }
+                    is AppActivationClient.DeviceStatusResult.Revoked -> {
+                        deviceActivationStore.setRevokedForDevice(
+                            deviceId = currentDeviceId,
+                            revoked = true,
+                            reason = result.message
+                        )
+                        refreshActivationUiState()
+                        if (showUserFeedback || wasActivated) {
+                            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    is AppActivationClient.DeviceStatusResult.NotFound -> {
+                        deviceActivationStore.clearActivation()
+                        refreshActivationUiState()
+                        if (wasActivated || wasRevoked || showUserFeedback) {
+                            showToast(R.string.msg_device_reset_by_admin)
+                        }
+                    }
+                    is AppActivationClient.DeviceStatusResult.Error -> {
+                        if (showUserFeedback) {
+                            val msg = if (result.code == "PGRST202") {
+                                getString(R.string.msg_activation_server_unconfigured)
+                            } else {
+                                result.message
+                            }
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            {
+                if (showUserFeedback) {
+                    setRecheckLoading(false)
+                    showToast(R.string.msg_activation_network_error)
+                }
+            }
+        ) {
+            override fun getHeaders(): MutableMap<String, String> {
+                return hashMapOf(
+                    "apikey" to publishableKey,
+                    "Accept" to "application/json"
+                )
+            }
+
+            override fun getBodyContentType(): String = "application/json; charset=utf-8"
+
+            override fun getBody(): ByteArray = payloadJson.toByteArray(Charsets.UTF_8)
+        }
+
+        request.setShouldCache(false)
+        request.tag = ACTIVATION_REQUEST_TAG
+        requestQueue.add(request)
     }
 
     private fun setActivationLoading(loading: Boolean) {
@@ -1110,6 +1267,9 @@ class MainActivity : AppCompatActivity() {
         updateClockDisplay()
         refreshBatteryDisplay()
         refreshNetworkDisplay()
+
+        refreshActivationUiState()
+        syncDeviceStatusWithServer(showUserFeedback = false)
 
         if (examPinningController.isPinned) {
             examPinningController.ensurePinnedIfRequired(this, activeDialogs)

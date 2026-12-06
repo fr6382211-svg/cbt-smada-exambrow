@@ -102,10 +102,21 @@
 
       <section class="admin-card">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
-          <h2 style="margin: 0;">Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
+          <div>
+            <h2 style="margin: 0;">Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
+            <div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px;">
+              <span class="badge badge-active">Aktif: <strong id="countActiveDevices">0</strong></span>
+              <span class="badge badge-revoked">Diblokir: <strong id="countRevokedDevices">0</strong></span>
+            </div>
+          </div>
           <div class="btn-row">
-            <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model..." style="width: 220px;" />
-            <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">Refresh Daftar</button>
+            <select id="deviceStatusFilter" class="input-field" style="width: 150px;">
+              <option value="all">Semua Status</option>
+              <option value="active">Terverifikasi</option>
+              <option value="revoked">Diblokir</option>
+            </select>
+            <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model / Label..." style="width: 210px;" />
+            <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">↻ Refresh Daftar</button>
           </div>
         </div>
 
@@ -114,10 +125,10 @@
             <thead>
               <tr>
                 <th>Device ID</th>
-                <th>Model Perangkat</th>
-                <th>Token Dipakai</th>
-                <th>Versi</th>
+                <th>Model &amp; Label</th>
+                <th>Token</th>
                 <th>Waktu Aktivasi</th>
+                <th>Terakhir Aktif</th>
                 <th>Status</th>
                 <th>Aksi</th>
               </tr>

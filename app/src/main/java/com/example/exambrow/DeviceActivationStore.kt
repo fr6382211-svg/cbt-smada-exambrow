@@ -8,7 +8,7 @@ import java.util.UUID
 /**
  * Persists one-time permanent device activation in SharedPreferences, cryptographically bound
  * to the device's unique identifier so transferring app preferences to another device will
- * not bypass initial verification.
+ * not bypass initial verification. Also tracks real-time admin revocation (Blokir/Pulihkan).
  */
 class DeviceActivationStore(context: Context) {
 
@@ -20,6 +20,7 @@ class DeviceActivationStore(context: Context) {
     fun isActivatedForDevice(deviceId: String): Boolean {
         val cleanId = deviceId.trim()
         if (cleanId.isEmpty()) return false
+        if (isRevokedForDevice(cleanId)) return false
 
         val activated = prefs.getBoolean(KEY_IS_ACTIVATED, false)
         val storedDeviceId = prefs.getString(KEY_DEVICE_ID, null)?.trim().orEmpty()
@@ -34,6 +35,28 @@ class DeviceActivationStore(context: Context) {
         return storedProof == expectedProof
     }
 
+    fun isRevokedForDevice(deviceId: String): Boolean {
+        val cleanId = deviceId.trim()
+        if (cleanId.isEmpty()) return false
+        val revoked = prefs.getBoolean(KEY_IS_REVOKED, false)
+        val storedDeviceId = prefs.getString(KEY_DEVICE_ID, null)?.trim().orEmpty()
+        return revoked && storedDeviceId == cleanId
+    }
+
+    fun getRevokedReason(): String {
+        return prefs.getString(KEY_REVOKED_REASON, null)?.trim().orEmpty()
+    }
+
+    fun setRevokedForDevice(deviceId: String, revoked: Boolean, reason: String = "") {
+        val cleanId = deviceId.trim()
+        if (cleanId.isEmpty()) return
+        prefs.edit()
+            .putString(KEY_DEVICE_ID, cleanId)
+            .putBoolean(KEY_IS_REVOKED, revoked)
+            .putString(KEY_REVOKED_REASON, if (revoked) reason.trim() else "")
+            .apply()
+    }
+
     fun saveActivation(deviceId: String, tokenCode: String, activatedAt: String) {
         val cleanId = deviceId.trim()
         val cleanToken = tokenCode.trim().uppercase()
@@ -42,10 +65,24 @@ class DeviceActivationStore(context: Context) {
 
         prefs.edit()
             .putBoolean(KEY_IS_ACTIVATED, true)
+            .putBoolean(KEY_IS_REVOKED, false)
+            .putString(KEY_REVOKED_REASON, "")
             .putString(KEY_DEVICE_ID, cleanId)
             .putString(KEY_TOKEN_CODE, cleanToken)
             .putString(KEY_ACTIVATED_AT, cleanAt)
             .putString(KEY_PROOF_HASH, proof)
+            .apply()
+    }
+
+    fun clearActivation() {
+        val fallbackId = prefs.getString(KEY_FALLBACK_UUID, null)
+        prefs.edit()
+            .clear()
+            .apply {
+                if (!fallbackId.isNullOrBlank()) {
+                    putString(KEY_FALLBACK_UUID, fallbackId)
+                }
+            }
             .apply()
     }
 
@@ -60,6 +97,8 @@ class DeviceActivationStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "exam_device_activation_prefs"
         private const val KEY_IS_ACTIVATED = "is_activated"
+        private const val KEY_IS_REVOKED = "is_revoked"
+        private const val KEY_REVOKED_REASON = "revoked_reason"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_TOKEN_CODE = "token_code"
         private const val KEY_ACTIVATED_AT = "activated_at"

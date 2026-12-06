@@ -32,12 +32,16 @@ ALTER TABLE public.app_activation_tokens
 CREATE TABLE IF NOT EXISTS public.app_device_activations (
     device_id TEXT PRIMARY KEY,
     device_model TEXT NOT NULL DEFAULT '',
+    device_label TEXT NOT NULL DEFAULT '',
     app_version TEXT NOT NULL DEFAULT '1.0',
     activated_token TEXT NOT NULL,
     is_revoked BOOLEAN NOT NULL DEFAULT FALSE,
     activated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.app_device_activations
+    ADD COLUMN IF NOT EXISTS device_label TEXT NOT NULL DEFAULT '';
 
 -- Index untuk performa query admin
 CREATE INDEX IF NOT EXISTS idx_app_activation_tokens_active
@@ -372,6 +376,68 @@ BEGIN
 END;
 $$;
 
+-- 8. RPC Publik: Cek status perangkat real-time (untuk menegakkan Blokir / Pulihkan / Hapus dari Admin Panel)
+DROP FUNCTION IF EXISTS public.check_device_status(TEXT);
+
+CREATE OR REPLACE FUNCTION public.check_device_status(p_device_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_clean_device TEXT := BTRIM(COALESCE(p_device_id, ''));
+    v_row RECORD;
+    v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
+BEGIN
+    IF v_clean_device = '' THEN
+        RETURN jsonb_build_object(
+            'exists', FALSE,
+            'activated', FALSE,
+            'revoked', FALSE,
+            'message', 'ID perangkat tidak valid.'
+        );
+    END IF;
+
+    SELECT device_id, is_revoked, activated_at, device_label
+    INTO v_row
+    FROM public.app_device_activations
+    WHERE device_id = v_clean_device;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object(
+            'exists', FALSE,
+            'activated', FALSE,
+            'revoked', FALSE,
+            'message', 'Aktivasi perangkat ini telah dihapus/direset oleh admin. Silakan verifikasi ulang.'
+        );
+    END IF;
+
+    UPDATE public.app_device_activations
+    SET last_verified_at = v_now
+    WHERE device_id = v_clean_device;
+
+    IF v_row.is_revoked THEN
+        RETURN jsonb_build_object(
+            'exists', TRUE,
+            'activated', FALSE,
+            'revoked', TRUE,
+            'device_label', COALESCE(v_row.device_label, ''),
+            'message', 'Perangkat ini diblokir oleh admin. Hubungi pengelola aplikasi.'
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'exists', TRUE,
+        'activated', TRUE,
+        'revoked', FALSE,
+        'activated_at', v_row.activated_at,
+        'device_label', COALESCE(v_row.device_label, ''),
+        'message', 'Perangkat terverifikasi aktif.'
+    );
+END;
+$$;
+
 -- Hak akses eksekusi RPC
 REVOKE ALL ON FUNCTION public.generate_random_cbt_token(INTEGER) FROM PUBLIC;
 
@@ -381,10 +447,13 @@ GRANT EXECUTE ON FUNCTION public.get_active_app_token(BOOLEAN) TO anon, authenti
 REVOKE ALL ON FUNCTION public.verify_device_activation(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.verify_device_activation(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 
+REVOKE ALL ON FUNCTION public.check_device_status(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_device_status(TEXT) TO anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER) TO authenticated;
 
--- 8. Data awal token default dengan auto_rotate = TRUE setiap 10 detik
+-- 9. Data awal token default dengan auto_rotate = TRUE setiap 10 detik
 INSERT INTO public.app_activation_tokens (token_code, is_active, auto_rotate, rotation_interval_seconds, note)
 VALUES ('VHW4F', TRUE, TRUE, 10, 'Token auto-rotasi random 10 detik')
 ON CONFLICT (token_code) DO UPDATE

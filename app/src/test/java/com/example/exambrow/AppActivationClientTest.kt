@@ -71,4 +71,33 @@ class AppActivationClientTest {
         assertEquals("ABCD-6789", AppActivationClient.formatShortDeviceId("abcd123456789"))
         assertEquals("DEV123", AppActivationClient.formatShortDeviceId("dev123"))
     }
+
+    @Test
+    fun `builds and parses check_device_status RPC responses for Active, Revoked, and NotFound`() {
+        assertEquals(
+            "https://ylzsoqjzmwfeggmjfzdp.supabase.co/rest/v1/rpc/check_device_status",
+            AppActivationClient.buildCheckStatusRpcUrl("https://ylzsoqjzmwfeggmjfzdp.supabase.co/")
+        )
+        assertEquals(
+            """{"p_device_id":"dev-1"}""",
+            AppActivationClient.buildCheckStatusRequestJson(" dev-1 ")
+        )
+
+        val active = AppActivationClient.parseDeviceStatusResponse(
+            """{"exists":true,"activated":true,"revoked":false,"activated_at":"2026-12-06T08:00:00Z","device_label":"Lab 1"}"""
+        )
+        assertTrue(active is AppActivationClient.DeviceStatusResult.Active)
+        assertEquals("Lab 1", (active as AppActivationClient.DeviceStatusResult.Active).deviceLabel)
+
+        val revoked = AppActivationClient.parseDeviceStatusResponse(
+            """{"exists":true,"activated":false,"revoked":true,"message":"Diblokir admin"}"""
+        )
+        assertTrue(revoked is AppActivationClient.DeviceStatusResult.Revoked)
+        assertEquals("Diblokir admin", (revoked as AppActivationClient.DeviceStatusResult.Revoked).message)
+
+        val deleted = AppActivationClient.parseDeviceStatusResponse(
+            """{"exists":false,"activated":false,"revoked":false,"message":"Dihapus admin"}"""
+        )
+        assertTrue(deleted is AppActivationClient.DeviceStatusResult.NotFound)
+    }
 }

@@ -26,8 +26,32 @@ object AppActivationClient {
         ) : ActivationResult()
     }
 
+    sealed class DeviceStatusResult {
+        data class Active(
+            val activatedAt: String,
+            val deviceLabel: String
+        ) : DeviceStatusResult()
+
+        data class Revoked(
+            val message: String
+        ) : DeviceStatusResult()
+
+        data class NotFound(
+            val message: String
+        ) : DeviceStatusResult()
+
+        data class Error(
+            val code: String,
+            val message: String
+        ) : DeviceStatusResult()
+    }
+
     fun buildVerifyRpcUrl(supabaseUrl: String): String {
         return "${supabaseUrl.trim().trimEnd('/')}/rest/v1/rpc/verify_device_activation"
+    }
+
+    fun buildCheckStatusRpcUrl(supabaseUrl: String): String {
+        return "${supabaseUrl.trim().trimEnd('/')}/rest/v1/rpc/check_device_status"
     }
 
     fun buildVerifyRequestJson(
@@ -41,6 +65,51 @@ object AppActivationClient {
         val cleanModel = escapeJsonString(deviceModel.trim())
         val cleanVersion = escapeJsonString(appVersion.trim().ifEmpty { "1.0" })
         return "{\"p_token\":\"$cleanToken\",\"p_device_id\":\"$cleanDevice\",\"p_device_model\":\"$cleanModel\",\"p_app_version\":\"$cleanVersion\"}"
+    }
+
+    fun buildCheckStatusRequestJson(deviceId: String): String {
+        val cleanDevice = escapeJsonString(deviceId.trim())
+        return "{\"p_device_id\":\"$cleanDevice\"}"
+    }
+
+    fun parseDeviceStatusResponse(rawResponse: String?): DeviceStatusResult {
+        val trimmed = rawResponse?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return DeviceStatusResult.Error("EMPTY", "Respon status server kosong.")
+        }
+
+        val json = parseFlatOrNestedObject(trimmed)
+            ?: return DeviceStatusResult.Error("INVALID_JSON", "Format JSON status perangkat tidak valid.")
+
+        val pgCode = (json["code"] as? String)?.trim().orEmpty()
+        if (pgCode == "PGRST202") {
+            return DeviceStatusResult.Error(
+                pgCode,
+                "RPC check_device_status belum tersedia. Jalankan ulang supabase/schema.sql."
+            )
+        }
+
+        val exists = json["exists"] as? Boolean
+        val activated = json["activated"] as? Boolean
+        val revoked = json["revoked"] as? Boolean
+        val message = (json["message"] as? String)?.trim().orEmpty()
+
+        return when {
+            revoked == true -> DeviceStatusResult.Revoked(
+                message.ifEmpty { "Perangkat ini diblokir oleh admin. Hubungi pengelola aplikasi." }
+            )
+            exists == false -> DeviceStatusResult.NotFound(
+                message.ifEmpty { "Aktivasi perangkat ini telah dihapus/direset oleh admin." }
+            )
+            activated == true -> DeviceStatusResult.Active(
+                activatedAt = (json["activated_at"] as? String)?.trim().orEmpty(),
+                deviceLabel = (json["device_label"] as? String)?.trim().orEmpty()
+            )
+            else -> DeviceStatusResult.Error(
+                pgCode.ifEmpty { "UNKNOWN" },
+                message.ifEmpty { "Gagal membaca status perangkat." }
+            )
+        }
     }
 
     fun parseVerifyResponse(rawResponse: String?): ActivationResult {
