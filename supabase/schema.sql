@@ -133,7 +133,7 @@ BEGIN
         );
     END IF;
 
-    v_interval_sec := GREATEST(5, COALESCE(v_row.rotation_interval_seconds, 10));
+    v_interval_sec := LEAST(86400, GREATEST(3, COALESCE(v_row.rotation_interval_seconds, 10)));
     v_elapsed := EXTRACT(EPOCH FROM (v_now - v_row.updated_at));
 
     IF p_force_rotate OR (v_row.auto_rotate AND v_elapsed >= v_interval_sec) THEN
@@ -151,7 +151,7 @@ BEGIN
             previous_token_code = CASE WHEN p_force_rotate THEN NULL ELSE v_row.token_code END,
             previous_token_valid_until = CASE
                 WHEN p_force_rotate THEN NULL
-                ELSE v_now + MAKE_INTERVAL(secs => v_interval_sec)
+                ELSE v_now + MAKE_INTERVAL(secs => LEAST(v_interval_sec, 15))
             END,
             token_code = v_new_token,
             updated_at = v_now
@@ -310,7 +310,7 @@ SET search_path = public
 AS $$
 DECLARE
     v_clean_token TEXT := UPPER(BTRIM(COALESCE(p_new_token, '')));
-    v_interval INTEGER := GREATEST(5, COALESCE(p_rotation_interval_seconds, 10));
+    v_interval INTEGER := LEAST(86400, GREATEST(3, COALESCE(p_rotation_interval_seconds, 10)));
     v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
     v_result RECORD;
 BEGIN

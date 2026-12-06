@@ -16,6 +16,8 @@
   const adminTokenUpdated = document.getElementById("adminTokenUpdated");
   const tokenForm = document.getElementById("tokenForm");
   const inputNewToken = document.getElementById("inputNewToken");
+  const inputIntervalSeconds = document.getElementById("inputIntervalSeconds");
+  const intervalPresetButtons = document.querySelectorAll(".interval-preset");
   const inputTokenNote = document.getElementById("inputTokenNote");
   const chkAutoRotate = document.getElementById("chkAutoRotate");
   const btnForceRotateNow = document.getElementById("btnForceRotateNow");
@@ -28,7 +30,8 @@
   const devicesTableBody = document.getElementById("devicesTableBody");
 
   let currentSession = loadSession();
-  let currentTokenState = { token: "", active: false };
+  let currentTokenState = { token: "", active: false, autoRotate: true, intervalSeconds: 10 };
+  let adminPreviewTimer = null;
   let allDevices = [];
 
   function loadSession() {
@@ -103,6 +106,26 @@
     await Promise.all([loadCurrentToken(), loadDevices()]);
   }
 
+  function readCustomIntervalSeconds() {
+    const raw = parseInt(inputIntervalSeconds.value, 10);
+    if (Number.isNaN(raw)) return 10;
+    return Math.min(86400, Math.max(3, raw));
+  }
+
+  function scheduleAdminTokenRefresh(secondsUntilNext) {
+    if (adminPreviewTimer) {
+      clearTimeout(adminPreviewTimer);
+      adminPreviewTimer = null;
+    }
+    if (!currentSession || !currentSession.access_token) return;
+    if (!currentTokenState.active || !currentTokenState.autoRotate) return;
+
+    const delayMs = Math.max(3000, Number(secondsUntilNext || currentTokenState.intervalSeconds || 10) * 1000);
+    adminPreviewTimer = setTimeout(() => {
+      loadCurrentToken(false);
+    }, delayMs);
+  }
+
   async function loadCurrentToken(forceRotate = false) {
     try {
       const res = await apiFetch("/rest/v1/rpc/get_active_app_token", {
@@ -114,18 +137,22 @@
         return;
       }
       const data = await res.json();
+      const intervalSec = Math.max(3, Number(data.rotation_interval_seconds || 10));
       currentTokenState = {
         token: data.token || "",
         active: Boolean(data.active),
-        autoRotate: data.auto_rotate !== false
+        autoRotate: data.auto_rotate !== false,
+        intervalSeconds: intervalSec
       };
       renderCurrentToken(data);
+      scheduleAdminTokenRefresh(data.seconds_until_next_rotation);
     } catch (_) {
       // handled
     }
   }
 
   function renderCurrentToken(data) {
+    const intervalSec = Math.max(3, Number((data && data.rotation_interval_seconds) || 10));
     if (data && data.active && data.token) {
       adminTokenPreview.className = "token-box";
       adminTokenPreview.style.minHeight = "64px";
@@ -133,9 +160,14 @@
       adminTokenPreview.style.padding = "12px 24px";
       adminTokenPreview.textContent = data.token;
       adminTokenStatusBadge.className = "badge badge-active";
-      adminTokenStatusBadge.textContent = data.auto_rotate === false ? "AKTIF (TETAP)" : "AKTIF (AUTO 10s)";
+      adminTokenStatusBadge.textContent = data.auto_rotate === false
+        ? "AKTIF (TETAP)"
+        : `AKTIF (AUTO ${intervalSec}s)`;
       btnTogglePause.textContent = "Jeda / Nonaktifkan Verifikasi";
       chkAutoRotate.checked = data.auto_rotate !== false;
+      if (document.activeElement !== inputIntervalSeconds) {
+        inputIntervalSeconds.value = String(intervalSec);
+      }
       if (!inputNewToken.value || document.activeElement !== inputNewToken) {
         inputNewToken.value = data.token;
       }
@@ -337,12 +369,22 @@
     inputNewToken.value = generateRandomToken(5);
   });
 
+  for (const presetBtn of intervalPresetButtons) {
+    presetBtn.addEventListener("click", () => {
+      const sec = presetBtn.getAttribute("data-sec");
+      if (sec) inputIntervalSeconds.value = sec;
+    });
+  }
+
   tokenForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideAlert();
     const code = inputNewToken.value.trim().toUpperCase();
     if (!code) return;
     const autoRotate = Boolean(chkAutoRotate.checked);
+    const intervalSec = readCustomIntervalSeconds();
+    inputIntervalSeconds.value = String(intervalSec);
+
     try {
       const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
         method: "POST",
@@ -351,7 +393,7 @@
           p_is_active: true,
           p_note: inputTokenNote.value.trim(),
           p_auto_rotate: autoRotate,
-          p_rotation_interval_seconds: 10
+          p_rotation_interval_seconds: intervalSec
         })
       });
       if (!res.ok) {
@@ -360,7 +402,7 @@
       }
       showAlert(
         autoRotate
-          ? `Token "${code}" aktif dengan auto-rotasi random tiap 10 detik.`
+          ? `Token "${code}" aktif dengan auto-rotasi random tiap ${intervalSec} detik.`
           : `Token tetap "${code}" berhasil diaktifkan.`,
         "success"
       );
@@ -374,6 +416,7 @@
     hideAlert();
     const targetActive = !currentTokenState.active;
     const targetCode = (inputNewToken.value.trim() || currentTokenState.token || "VHW4F").toUpperCase();
+    const intervalSec = readCustomIntervalSeconds();
     try {
       const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
         method: "POST",
@@ -382,7 +425,7 @@
           p_is_active: targetActive,
           p_note: inputTokenNote.value.trim(),
           p_auto_rotate: Boolean(chkAutoRotate.checked),
-          p_rotation_interval_seconds: 10
+          p_rotation_interval_seconds: intervalSec
         })
       });
       if (!res.ok) {
@@ -401,12 +444,6 @@
 
   deviceSearch.addEventListener("input", renderDevicesTable);
   btnRefreshDevices.addEventListener("click", loadDevices);
-
-  setInterval(() => {
-    if (currentSession && currentSession.access_token && currentTokenState.active) {
-      loadCurrentToken(false);
-    }
-  }, 10000);
 
   updateAuthUi();
 })();

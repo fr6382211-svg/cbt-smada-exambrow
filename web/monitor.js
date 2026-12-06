@@ -3,6 +3,7 @@
   const defaultIntervalSec = Number(cfg.REFRESH_INTERVAL_SECONDS || 10);
 
   const tokenBox = document.getElementById("tokenBox");
+  const monitorSubtitle = document.getElementById("monitorSubtitle");
   const refreshLabel = document.getElementById("refreshLabel");
   const statusNote = document.getElementById("statusNote");
   const btnRefreshManual = document.getElementById("btnRefreshManual");
@@ -50,9 +51,15 @@
         tokenBox.className = "token-box";
         tokenBox.textContent = String(data.token).trim().toUpperCase();
 
-        activeIntervalSec = Number(data.rotation_interval_seconds || defaultIntervalSec);
+        activeIntervalSec = Math.max(3, Number(data.rotation_interval_seconds || defaultIntervalSec));
         const serverRemaining = Number(data.seconds_until_next_rotation || activeIntervalSec);
         remainingSec = forceRotate ? activeIntervalSec : Math.max(1, Math.min(activeIntervalSec, serverRemaining));
+
+        if (data.auto_rotate === false) {
+          monitorSubtitle.textContent = "Menampilkan token verifikasi awal CBT aktif (mode token tetap).";
+        } else {
+          monitorSubtitle.textContent = `Halaman otomatis memuat ulang setiap ${activeIntervalSec} detik untuk memantau perubahan token.`;
+        }
 
         const modeText = data.auto_rotate === false
           ? "Token tetap (auto-rotasi nonaktif)"
@@ -65,6 +72,7 @@
         tokenBox.className = "token-box is-paused";
         tokenBox.textContent = "NONAKTIF";
         remainingSec = activeIntervalSec;
+        monitorSubtitle.textContent = "Verifikasi perangkat baru sedang dijeda oleh admin.";
         statusNote.textContent = "Verifikasi perangkat baru sedang dijeda oleh admin.";
       }
 
