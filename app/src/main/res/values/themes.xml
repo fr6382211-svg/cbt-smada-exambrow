@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ExamBrow" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/cbt_teal</item>
+        <item name="colorPrimaryVariant">@color/cbt_green</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/cbt_teal</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:statusBarColor">@color/cbt_header_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFF9F9F9</item>
+    </style>
+</resources>

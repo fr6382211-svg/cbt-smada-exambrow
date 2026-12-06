@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ExamBrow</string>
+    <string name="welcome_title">Selamat Datang</string>
+    <string name="welcome_subtitle">CBT SMAN 2 Tuban</string>
+    <string name="cd_logo_sekolah">Logo SMAN 2 Tuban</string>
+    <string name="btn_start">START</string>
+    <string name="btn_keluar">KELUAR</string>
+    <string name="btn_proses">PROSES</string>
+    <string name="cd_refresh">Refresh halaman ujian</string>
+    <string name="hint_password_pengawas">Masukkan Password Pengawas</string>
+    <string name="loading_user_agent">Memuat User-Agent...</string>
+    <string name="url_cbt_default">http://cbt1.sman2tuban.sch.id</string>
+    <string name="url_cek_token_server">http://piket.sman2tuban.sch.id/cbt/cek_token.php</string>
+    <string name="device_admin_description">Mode Kiosk / Lock Task untuk CBT SMAN 2 Tuban</string>
+
+    <string name="msg_izin_overlay">Izin Tampil di Atas Aplikasi Lain Diperlukan!</string>
+    <string name="msg_kembali_dikunci">Tombol kembali dikunci selama ujian!</string>
+    <string name="msg_password_kosong">Masukkan Password Terlebih Dahulu!</string>
+    <string name="msg_password_salah">Password Pengawas Salah!</string>
+    <string name="msg_server_error">Gagal terhubung ke server CBT!</string>
+    <string name="msg_parse_error">Gagal memproses data server!</string>
+    <string name="msg_token_diambil">Token pengawas berhasil diisi otomatis.</string>
+    <string name="msg_token_gagal">Gagal mengambil token pengawas dari server.</string>
+
+    <string name="title_aksi_diblokir">⚠️ AKSI DIBLOKIR</string>
+    <string name="title_konfirmasi_keluar">KONFIRMASI KELUAR</string>
+    <string name="title_koneksi_terputus">⚠️ KONEKSI TERPUTUS</string>
+
+    <string name="msg_aksi_diblokir">⚠️ AKSI DIBLOKIR:\nAnda terdeteksi menekan tombol navigasi sistem atau meninggalkan ujian!</string>
+    <string name="msg_deteksi_curang">⚠️ DETEKSI CURANG:\nAplikasi melayang (Floating Apps), panel notifikasi, atau overlay sistem terdeteksi! Silakan panggil pengawas untuk membuka kembali.</string>
+    <string name="msg_interupsi_luar">⚠️ AKSI DIBLOKIR:\nSistem Exambrow mendeteksi upaya interupsi luar!</string>
+    <string name="msg_multi_window_terdeteksi">⚠️ AKSI DIBLOKIR:\nMode Split-Screen atau Picture-in-Picture terdeteksi! Silakan panggil pengawas untuk membuka kembali.</string>
+    <string name="msg_layar_eksternal_terdeteksi">⚠️ AKSI DIBLOKIR:\nLayar eksternal atau Screen Mirroring terdeteksi! Silakan putuskan layar tambahan dan panggil pengawas.</string>
+    <string name="msg_gagal_muat">❌ GAGAL MEMUAT HALAMAN:\nKoneksi internet terputus atau server CBT SMAN 2 Tuban sedang tidak dapat dijangkau. Panggil pengawas untuk membuka blokir dan memuat ulang.</string>
+    <string name="msg_konfirmasi_keluar">KONFIRMASI: Diperlukan password pengawas untuk menutup aplikasi ujian.</string>
+
+    <string name="mode_pinned_aktif">Mode Sematkan (PINNED) aktif</string>
+    <string name="mode_unpinned_aktif">Mode Tidak Sematkan (UNPINNED) aktif</string>
+    <string name="dialog_web_title">Informasi Ujian</string>
+    <string name="dialog_web_confirm_title">Konfirmasi Ujian</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Batal</string>
+
+    <!-- Konfigurasi Publik Supabase (Hanya URL & Publishable Key; Secret Key DILARANG masuk APK) -->
+    <string name="supabase_url">https://ylzsoqjzmwfeggmjfzdp.supabase.co</string>
+    <string name="supabase_publishable_key">sb_publishable_lUga29KxYLYUSzZFtvvXkQ_loil8NuS</string>
+
+    <!-- Verifikasi Awal Perangkat (1x Seumur Hidup) -->
+    <string name="activation_title">Verifikasi Perangkat Baru</string>
+    <string name="activation_subtitle">Masukkan kode verifikasi awal dari admin (cukup 1 kali untuk perangkat ini).</string>
+    <string name="activation_device_id_format">ID Perangkat: %1$s</string>
+    <string name="hint_activation_code">Masukkan Kode Verifikasi</string>
+    <string name="btn_verify_activation">VERIFIKASI PERANGKAT</string>
+    <string name="msg_activation_empty">Masukkan kode verifikasi awal terlebih dahulu!</string>
+    <string name="msg_activation_success">Perangkat berhasil diverifikasi permanen.</string>
+    <string name="msg_activation_verified_badge">✅ Perangkat Terverifikasi Permanen</string>
+    <string name="msg_activation_server_unconfigured">Server verifikasi belum siap. Jalankan skrip supabase/schema.sql di Supabase terlebih dahulu.</string>
+    <string name="msg_activation_network_error">Gagal terhubung ke server verifikasi. Periksa koneksi internet Anda.</string>
+</resources>

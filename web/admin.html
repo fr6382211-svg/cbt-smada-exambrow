@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Admin — Monitor Token CBT</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="admin-page">
+    <header class="admin-header">
+      <div>
+        <h1>Panel Admin Token Verifikasi Awal</h1>
+        <p style="margin: 4px 0 0; color: #64748b; font-size: 13px;">
+          Kelola kode aktivasi 1x perangkat baru &amp; pantau perangkat yang terdaftar di Supabase.
+        </p>
+      </div>
+      <div class="btn-row">
+        <a href="./index.html" class="btn btn-secondary">Lihat Monitor Publik</a>
+        <button id="btnLogout" class="btn btn-danger hidden" type="button">Keluar</button>
+      </div>
+    </header>
+
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <!-- Login Card -->
+    <section id="loginCard" class="admin-card">
+      <h2>Login Admin (Supabase Auth)</h2>
+      <p style="margin: 0 0 14px; font-size: 13px; color: #64748b;">
+        Masuk menggunakan akun admin yang dibuat di Supabase Authentication (JWT diverifikasi melalui JWKS).
+      </p>
+      <form id="loginForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="loginEmail">Email Admin</label>
+            <input id="loginEmail" class="input-field" type="email" required placeholder="admin@sman2tuban.sch.id" />
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" class="input-field" type="password" required placeholder="Password akun Supabase" />
+          </div>
+        </div>
+        <button id="btnLoginSubmit" class="btn btn-primary" type="submit">Masuk Panel Admin</button>
+      </form>
+    </section>
+
+    <!-- Dashboard (Authenticated Only) -->
+    <div id="dashboardSection" class="hidden">
+      <section class="admin-card">
+        <h2>Token Verifikasi Awal Aktif</h2>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 18px;">
+          <div id="adminTokenPreview" class="token-box" style="min-height: 64px; font-size: 30px; padding: 12px 24px;">
+            -----
+          </div>
+          <div>
+            <div id="adminTokenStatusBadge" class="badge badge-active">AKTIF</div>
+            <div id="adminTokenUpdated" style="margin-top: 6px; font-size: 12px; color: #64748b;"></div>
+          </div>
+        </div>
+
+        <form id="tokenForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputNewToken">Kode Verifikasi Baru</label>
+              <input id="inputNewToken" class="input-field" type="text" maxlength="16" required
+                     placeholder="Misal: VHW4F" style="text-transform: uppercase; font-weight: 700; letter-spacing: 2px;" />
+            </div>
+            <div class="form-group">
+              <label for="inputTokenNote">Catatan (Opsional)</label>
+              <input id="inputTokenNote" class="input-field" type="text" placeholder="Misal: Token PTS Sesi 1" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnGenerateToken" class="btn btn-secondary" type="button">Acak Token (5 Karakter)</button>
+            <button id="btnSaveToken" class="btn btn-primary" type="submit">Simpan &amp; Aktifkan Token</button>
+            <button id="btnTogglePause" class="btn btn-danger" type="button">Jeda / Nonaktifkan Verifikasi</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-card">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
+          <h2 style="margin: 0;">Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
+          <div class="btn-row">
+            <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model..." style="width: 220px;" />
+            <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">Refresh Daftar</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Device ID</th>
+                <th>Model Perangkat</th>
+                <th>Token Dipakai</th>
+                <th>Versi</th>
+                <th>Waktu Aktivasi</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="devicesTableBody">
+              <tr><td colspan="7" style="color: #64748b;">Memuat daftar perangkat...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./admin.js"></script>
+</body>
+</html>

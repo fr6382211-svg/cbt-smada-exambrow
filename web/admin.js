@@ -1,0 +1,386 @@
+(function () {
+  const cfg = window.CBT_SUPABASE_CONFIG || {};
+  const SESSION_STORAGE_KEY = "cbt_admin_supabase_session";
+
+  const loginCard = document.getElementById("loginCard");
+  const dashboardSection = document.getElementById("dashboardSection");
+  const btnLogout = document.getElementById("btnLogout");
+  const globalAlert = document.getElementById("globalAlert");
+
+  const loginForm = document.getElementById("loginForm");
+  const loginEmail = document.getElementById("loginEmail");
+  const loginPassword = document.getElementById("loginPassword");
+
+  const adminTokenPreview = document.getElementById("adminTokenPreview");
+  const adminTokenStatusBadge = document.getElementById("adminTokenStatusBadge");
+  const adminTokenUpdated = document.getElementById("adminTokenUpdated");
+  const tokenForm = document.getElementById("tokenForm");
+  const inputNewToken = document.getElementById("inputNewToken");
+  const inputTokenNote = document.getElementById("inputTokenNote");
+  const btnGenerateToken = document.getElementById("btnGenerateToken");
+  const btnTogglePause = document.getElementById("btnTogglePause");
+
+  const deviceCount = document.getElementById("deviceCount");
+  const deviceSearch = document.getElementById("deviceSearch");
+  const btnRefreshDevices = document.getElementById("btnRefreshDevices");
+  const devicesTableBody = document.getElementById("devicesTableBody");
+
+  let currentSession = loadSession();
+  let currentTokenState = { token: "", active: false };
+  let allDevices = [];
+
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSession(session) {
+    currentSession = session;
+    if (session) {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  }
+
+  function showAlert(message, type) {
+    globalAlert.textContent = message;
+    globalAlert.className = `alert ${type === "error" ? "alert-error" : "alert-success"}`;
+  }
+
+  function hideAlert() {
+    globalAlert.className = "alert hidden";
+  }
+
+  function authHeaders() {
+    return {
+      "apikey": cfg.SUPABASE_PUBLISHABLE_KEY,
+      "Authorization": `Bearer ${currentSession.access_token}`,
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    };
+  }
+
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(`${cfg.SUPABASE_URL}${path}`, {
+      ...options,
+      headers: {
+        ...authHeaders(),
+        ...(options.headers || {})
+      }
+    });
+
+    if (res.status === 401) {
+      saveSession(null);
+      updateAuthUi();
+      showAlert("Sesi admin kedaluwarsa. Silakan login kembali.", "error");
+      throw new Error("Unauthorized");
+    }
+
+    return res;
+  }
+
+  function updateAuthUi() {
+    if (currentSession && currentSession.access_token) {
+      loginCard.classList.add("hidden");
+      dashboardSection.classList.remove("hidden");
+      btnLogout.classList.remove("hidden");
+      loadDashboardData();
+    } else {
+      loginCard.classList.remove("hidden");
+      dashboardSection.classList.add("hidden");
+      btnLogout.classList.add("hidden");
+    }
+  }
+
+  async function loadDashboardData() {
+    await Promise.all([loadCurrentToken(), loadDevices()]);
+  }
+
+  async function loadCurrentToken() {
+    try {
+      const res = await apiFetch("/rest/v1/rpc/get_active_app_token", {
+        method: "POST",
+        body: "{}"
+      });
+      if (!res.ok) {
+        showAlert("Gagal memuat status token. Pastikan supabase/schema.sql sudah dijalankan.", "error");
+        return;
+      }
+      const data = await res.json();
+      currentTokenState = {
+        token: data.token || "",
+        active: Boolean(data.active)
+      };
+      renderCurrentToken(data);
+    } catch (_) {
+      // handled
+    }
+  }
+
+  function renderCurrentToken(data) {
+    if (data && data.active && data.token) {
+      adminTokenPreview.className = "token-box";
+      adminTokenPreview.style.minHeight = "64px";
+      adminTokenPreview.style.fontSize = "30px";
+      adminTokenPreview.style.padding = "12px 24px";
+      adminTokenPreview.textContent = data.token;
+      adminTokenStatusBadge.className = "badge badge-active";
+      adminTokenStatusBadge.textContent = "AKTIF";
+      btnTogglePause.textContent = "Jeda / Nonaktifkan Verifikasi";
+      if (!inputNewToken.value) {
+        inputNewToken.value = data.token;
+      }
+    } else {
+      adminTokenPreview.className = "token-box is-paused";
+      adminTokenPreview.style.minHeight = "64px";
+      adminTokenPreview.style.fontSize = "20px";
+      adminTokenPreview.style.padding = "12px 24px";
+      adminTokenPreview.textContent = "NONAKTIF";
+      adminTokenStatusBadge.className = "badge badge-revoked";
+      adminTokenStatusBadge.textContent = "DIJEDA";
+      btnTogglePause.textContent = "Aktifkan Kembali Token";
+    }
+    adminTokenUpdated.textContent = data && data.updated_at
+      ? `Diperbarui: ${new Date(data.updated_at).toLocaleString("id-ID")}`
+      : "";
+  }
+
+  async function loadDevices() {
+    try {
+      const res = await apiFetch(
+        "/rest/v1/app_device_activations?select=*&order=activated_at.desc&limit=500",
+        { method: "GET" }
+      );
+      if (!res.ok) {
+        devicesTableBody.innerHTML = '<tr><td colspan="7">Gagal memuat daftar perangkat.</td></tr>';
+        return;
+      }
+      allDevices = await res.json();
+      renderDevicesTable();
+    } catch (_) {
+      // handled
+    }
+  }
+
+  function renderDevicesTable() {
+    const q = (deviceSearch.value || "").trim().toLowerCase();
+    const filtered = allDevices.filter((row) => {
+      if (!q) return true;
+      return (
+        String(row.device_id || "").toLowerCase().includes(q) ||
+        String(row.device_model || "").toLowerCase().includes(q) ||
+        String(row.activated_token || "").toLowerCase().includes(q)
+      );
+    });
+
+    deviceCount.textContent = String(filtered.length);
+
+    if (filtered.length === 0) {
+      devicesTableBody.innerHTML = '<tr><td colspan="7" style="color: #64748b;">Belum ada perangkat terdaftar.</td></tr>';
+      return;
+    }
+
+    devicesTableBody.innerHTML = "";
+    for (const row of filtered) {
+      const tr = document.createElement("tr");
+
+      const tdId = document.createElement("td");
+      tdId.style.fontFamily = "monospace";
+      tdId.textContent = row.device_id;
+
+      const tdModel = document.createElement("td");
+      tdModel.textContent = row.device_model || "-";
+
+      const tdTok = document.createElement("td");
+      tdTok.style.fontWeight = "700";
+      tdTok.textContent = row.activated_token || "-";
+
+      const tdVer = document.createElement("td");
+      tdVer.textContent = row.app_version || "-";
+
+      const tdDate = document.createElement("td");
+      tdDate.textContent = row.activated_at
+        ? new Date(row.activated_at).toLocaleString("id-ID")
+        : "-";
+
+      const tdStatus = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = `badge ${row.is_revoked ? "badge-revoked" : "badge-active"}`;
+      badge.textContent = row.is_revoked ? "DIBLOKIR" : "TERVERIFIKASI";
+      tdStatus.appendChild(badge);
+
+      const tdAct = document.createElement("td");
+      const btnWrap = document.createElement("div");
+      btnWrap.className = "btn-row";
+
+      const btnRevoke = document.createElement("button");
+      btnRevoke.type = "button";
+      btnRevoke.className = `btn btn-sm ${row.is_revoked ? "btn-primary" : "btn-secondary"}`;
+      btnRevoke.textContent = row.is_revoked ? "Pulihkan" : "Blokir";
+      btnRevoke.addEventListener("click", () => toggleDeviceRevoked(row.device_id, !row.is_revoked));
+
+      const btnDelete = document.createElement("button");
+      btnDelete.type = "button";
+      btnDelete.className = "btn btn-sm btn-danger";
+      btnDelete.textContent = "Hapus";
+      btnDelete.addEventListener("click", () => deleteDevice(row.device_id));
+
+      btnWrap.append(btnRevoke, btnDelete);
+      tdAct.appendChild(btnWrap);
+
+      tr.append(tdId, tdModel, tdTok, tdVer, tdDate, tdStatus, tdAct);
+      devicesTableBody.appendChild(tr);
+    }
+  }
+
+  async function toggleDeviceRevoked(deviceId, revoked) {
+    try {
+      const res = await apiFetch(
+        `/rest/v1/app_device_activations?device_id=eq.${encodeURIComponent(deviceId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ is_revoked: revoked })
+        }
+      );
+      if (!res.ok) {
+        showAlert("Gagal mengubah status perangkat.", "error");
+        return;
+      }
+      showAlert(`Status perangkat ${deviceId} berhasil diperbarui.`, "success");
+      await loadDevices();
+    } catch (_) {
+      // handled
+    }
+  }
+
+  async function deleteDevice(deviceId) {
+    if (!confirm(`Hapus catatan perangkat ${deviceId}? Perangkat tersebut harus memasukkan kode verifikasi lagi jika data aplikasi di-reset.`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch(
+        `/rest/v1/app_device_activations?device_id=eq.${encodeURIComponent(deviceId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        showAlert("Gagal menghapus perangkat.", "error");
+        return;
+      }
+      showAlert(`Perangkat ${deviceId} dihapus.`, "success");
+      await loadDevices();
+    } catch (_) {
+      // handled
+    }
+  }
+
+  function generateRandomToken(len = 5) {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    const bytes = new Uint32Array(len);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < len; i++) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert();
+    try {
+      const res = await fetch(`${cfg.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          "apikey": cfg.SUPABASE_PUBLISHABLE_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email: loginEmail.value.trim(),
+          password: loginPassword.value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) {
+        showAlert(data.error_description || data.msg || "Email atau password admin salah.", "error");
+        return;
+      }
+      saveSession(data);
+      loginPassword.value = "";
+      updateAuthUi();
+    } catch (_) {
+      showAlert("Gagal terhubung ke server Supabase Auth.", "error");
+    }
+  });
+
+  btnLogout.addEventListener("click", () => {
+    saveSession(null);
+    hideAlert();
+    updateAuthUi();
+  });
+
+  btnGenerateToken.addEventListener("click", () => {
+    inputNewToken.value = generateRandomToken(5);
+  });
+
+  tokenForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert();
+    const code = inputNewToken.value.trim().toUpperCase();
+    if (!code) return;
+    try {
+      const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
+        method: "POST",
+        body: JSON.stringify({
+          p_new_token: code,
+          p_is_active: true,
+          p_note: inputTokenNote.value.trim()
+        })
+      });
+      if (!res.ok) {
+        showAlert("Gagal menyimpan token ke Supabase.", "error");
+        return;
+      }
+      showAlert(`Token baru "${code}" berhasil diaktifkan.`, "success");
+      await loadCurrentToken();
+    } catch (_) {
+      // handled
+    }
+  });
+
+  btnTogglePause.addEventListener("click", async () => {
+    hideAlert();
+    const targetActive = !currentTokenState.active;
+    const targetCode = (inputNewToken.value.trim() || currentTokenState.token || "VHW4F").toUpperCase();
+    try {
+      const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
+        method: "POST",
+        body: JSON.stringify({
+          p_new_token: targetCode,
+          p_is_active: targetActive,
+          p_note: inputTokenNote.value.trim()
+        })
+      });
+      if (!res.ok) {
+        showAlert("Gagal mengubah status aktif token.", "error");
+        return;
+      }
+      showAlert(
+        targetActive ? `Token "${targetCode}" kembali AKTIF.` : "Verifikasi perangkat baru telah DIJEDA.",
+        "success"
+      );
+      await loadCurrentToken();
+    } catch (_) {
+      // handled
+    }
+  });
+
+  deviceSearch.addEventListener("input", renderDevicesTable);
+  btnRefreshDevices.addEventListener("click", loadDevices);
+
+  updateAuthUi();
+})();

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Token CBT</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="monitor-page">
+    <section class="monitor-card" aria-live="polite">
+      <h1 class="monitor-title">TOKEN CBT AKTIF</h1>
+      <p class="monitor-subtitle">
+        Halaman otomatis memuat ulang setiap 10 detik untuk memantau perubahan token.
+      </p>
+
+      <div id="tokenBox" class="token-box">-----</div>
+
+      <div id="refreshPill" class="refresh-pill">
+        <span>🔄</span>
+        <span id="refreshLabel">Auto-refresh aktif (10s)</span>
+      </div>
+
+      <p id="statusNote" class="monitor-status-note"></p>
+    </section>
+
+    <footer class="monitor-footer">
+      <span>&copy; 2026 Monitor Token CBT</span>
+      <span>•</span>
+      <a href="./admin.html">Panel Admin</a>
+    </footer>
+  </main>
+
+  <script src="./config.js"></script>
+  <script src="./monitor.js"></script>
+</body>
+</html>
