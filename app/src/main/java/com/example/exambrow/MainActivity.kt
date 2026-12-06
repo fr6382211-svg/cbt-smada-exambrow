@@ -12,14 +12,17 @@ import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -35,6 +38,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -56,11 +60,13 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: View
     private lateinit var layoutInput: LinearLayout
+    private lateinit var scrollInput: ScrollView
     private lateinit var layoutWebView: LinearLayout
     private lateinit var layoutBlokir: LinearLayout
+    private lateinit var scrollBlokir: ScrollView
     private lateinit var headerContainer: LinearLayout
 
-    private lateinit var tvDeviceVerifiedBadge: TextView
+    private lateinit var cardVerifiedPopup: MaterialCardView
     private lateinit var cardActivation: MaterialCardView
     private lateinit var tvActivationDeviceId: TextView
     private lateinit var etActivationCode: EditText
@@ -81,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvClock: TextView
     private lateinit var tvBattery: TextView
     private lateinit var tvNetworkStatus: TextView
+    private lateinit var tvNetworkSpeed: TextView
     private lateinit var tvUserAgent: TextView
     private lateinit var tvJudulBlokir: TextView
     private lateinit var tvPesanBlokir: TextView
@@ -116,16 +123,35 @@ class MainActivity : AppCompatActivity() {
     private var urlTerakhirDimuat = ""
     private var currentStatusBarInsetTop = 0
 
+    private var hasShownVerifiedPopupOnLaunch = false
+    private var lastTrafficSampleBytes = -1L
+    private var lastTrafficSampleAtMs = -1L
+    private var isCurrentNetworkConnected = false
+
     private var lastVolumeDownEventTime = Long.MIN_VALUE
     private var isTelemetryRegistered = false
     private var isNetworkCallbackRegistered = false
     private var isDisplayListenerRegistered = false
+    private var isSpeedTickerActive = false
 
     private var displayManager: DisplayManager? = null
     private var connectivityManager: ConnectivityManager? = null
 
     private val clearUnlockGraceRunnable = Runnable {
         isSedangBukaBlokir = false
+    }
+
+    private val hideVerifiedPopupRunnable = Runnable {
+        hideVerifiedPopupBanner()
+    }
+
+    private val networkSpeedRunnable = object : Runnable {
+        override fun run() {
+            updateNetworkSpeedDisplay()
+            if (isSpeedTickerActive) {
+                mainHandler.postDelayed(this, NETWORK_SPEED_INTERVAL_MS)
+            }
+        }
     }
 
     private val timeReceiver = object : BroadcastReceiver() {
@@ -193,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupBackNavigation()
         setupEnvironmentSecurityListeners()
-        refreshActivationUiState()
+        refreshActivationUiState(showVerifiedPopup = !hasShownVerifiedPopupOnLaunch)
 
         periksaIzinOverlay(showToastWhenMissing = false)
     }
@@ -201,11 +227,13 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         rootContainer = findViewById(R.id.rootContainer)
         layoutInput = findViewById(R.id.layoutInput)
+        scrollInput = findViewById(R.id.scrollInput)
         layoutWebView = findViewById(R.id.layoutWebView)
         layoutBlokir = findViewById(R.id.layoutBlokir)
+        scrollBlokir = findViewById(R.id.scrollBlokir)
         headerContainer = findViewById(R.id.headerContainer)
 
-        tvDeviceVerifiedBadge = findViewById(R.id.tvDeviceVerifiedBadge)
+        cardVerifiedPopup = findViewById(R.id.cardVerifiedPopup)
         cardActivation = findViewById(R.id.cardActivation)
         tvActivationDeviceId = findViewById(R.id.tvActivationDeviceId)
         etActivationCode = findViewById(R.id.etActivationCode)
@@ -226,6 +254,7 @@ class MainActivity : AppCompatActivity() {
         tvClock = findViewById(R.id.tvClock)
         tvBattery = findViewById(R.id.tvBattery)
         tvNetworkStatus = findViewById(R.id.tvNetworkStatus)
+        tvNetworkSpeed = findViewById(R.id.tvNetworkSpeed)
         tvUserAgent = findViewById(R.id.tvUserAgent)
         tvJudulBlokir = findViewById(R.id.tvJudulBlokir)
         tvPesanBlokir = findViewById(R.id.tvPesanBlokir)
@@ -253,13 +282,21 @@ class MainActivity : AppCompatActivity() {
                 currentStatusBarInsetTop = statusBars.top
             }
 
-            val basePad = (32f * resources.displayMetrics.density).toInt()
+            val bottomInsetWithIme = maxOf(systemBars.bottom, imeInsets.bottom)
+
             layoutInput.setPadding(
-                basePad,
-                basePad + systemBars.top,
-                basePad,
-                basePad + systemBars.bottom
+                0,
+                systemBars.top,
+                0,
+                bottomInsetWithIme
             )
+
+            val popupLp = cardVerifiedPopup.layoutParams as? ViewGroup.MarginLayoutParams
+            if (popupLp != null) {
+                val extraTop = (16f * resources.displayMetrics.density).toInt()
+                popupLp.topMargin = maxOf(systemBars.top, currentStatusBarInsetTop) + extraTop
+                cardVerifiedPopup.layoutParams = popupLp
+            }
 
             headerControlHelper.applyHeaderLayout(
                 headerContainer = headerContainer,
@@ -267,7 +304,11 @@ class MainActivity : AppCompatActivity() {
                 isPinned = examPinningController.isPinned,
                 statusBarTopInsetPx = currentStatusBarInsetTop
             )
-            val webBottomPad = if (examPinningController.isPinned) 0 else maxOf(systemBars.bottom, imeInsets.bottom)
+            val webBottomPad = if (examPinningController.isPinned) {
+                imeInsets.bottom
+            } else {
+                bottomInsetWithIme
+            }
             layoutWebView.setPadding(
                 layoutWebView.paddingLeft,
                 layoutWebView.paddingTop,
@@ -275,13 +316,24 @@ class MainActivity : AppCompatActivity() {
                 webBottomPad
             )
 
-            val extraBottom = maxOf(systemBars.bottom, imeInsets.bottom)
             layoutBlokir.setPadding(
-                basePad,
-                basePad + if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
-                basePad,
-                basePad + extraBottom
+                0,
+                if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
+                0,
+                bottomInsetWithIme
             )
+
+            if (imeInsets.bottom > 0) {
+                if (layoutInput.visibility == View.VISIBLE && cardActivation.visibility == View.VISIBLE) {
+                    scrollInput.post {
+                        scrollInput.smoothScrollTo(0, btnVerifyActivation.bottom)
+                    }
+                } else if (layoutBlokir.visibility == View.VISIBLE) {
+                    scrollBlokir.post {
+                        scrollBlokir.smoothScrollTo(0, btnBukaBlokir.bottom)
+                    }
+                }
+            }
 
             windowInsets
         }
@@ -396,6 +448,20 @@ class MainActivity : AppCompatActivity() {
             syncDeviceStatusWithServer(showUserFeedback = true)
         }
 
+        cardVerifiedPopup.setOnClickListener {
+            hideVerifiedPopupBanner()
+        }
+
+        etActivationCode.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                scrollInput.postDelayed({
+                    if (cardActivation.visibility == View.VISIBLE) {
+                        scrollInput.smoothScrollTo(0, btnVerifyActivation.bottom)
+                    }
+                }, 180L)
+            }
+        }
+
         etActivationCode.setOnEditorActionListener { _, actionId, event ->
             val isDoneAction = actionId == EditorInfo.IME_ACTION_DONE ||
                 actionId == EditorInfo.IME_ACTION_GO ||
@@ -425,6 +491,7 @@ class MainActivity : AppCompatActivity() {
             if (!periksaIzinOverlay(showToastWhenMissing = true)) {
                 return@setOnClickListener
             }
+            hideVerifiedPopupBanner(immediate = true)
             mulaiUjian()
             syncDeviceStatusWithServer(showUserFeedback = false)
         }
@@ -447,6 +514,16 @@ class MainActivity : AppCompatActivity() {
 
         etPasswordBuka.onKeyPreImeListener = { _, event ->
             handleShortcutKeyEvent(event)
+        }
+
+        etPasswordBuka.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                scrollBlokir.postDelayed({
+                    if (isBlokirTerbuka()) {
+                        scrollBlokir.smoothScrollTo(0, btnBukaBlokir.bottom)
+                    }
+                }, 180L)
+            }
         }
 
         etPasswordBuka.setOnEditorActionListener { _, actionId, event ->
@@ -477,16 +554,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshActivationUiState() {
+    private fun refreshActivationUiState(showVerifiedPopup: Boolean = false) {
         val shortId = AppActivationClient.formatShortDeviceId(currentDeviceId)
         val isRevoked = deviceActivationStore.isRevokedForDevice(currentDeviceId)
         val isActivated = deviceActivationStore.isActivatedForDevice(currentDeviceId)
 
         when {
             isRevoked -> {
+                hideVerifiedPopupBanner(immediate = true)
                 cardDeviceBlocked.visibility = View.VISIBLE
                 cardActivation.visibility = View.GONE
-                tvDeviceVerifiedBadge.visibility = View.GONE
                 btnMasukUjian.visibility = View.GONE
                 btnMasukUjian.isEnabled = false
 
@@ -503,14 +580,18 @@ class MainActivity : AppCompatActivity() {
             isActivated -> {
                 cardDeviceBlocked.visibility = View.GONE
                 cardActivation.visibility = View.GONE
-                tvDeviceVerifiedBadge.visibility = View.VISIBLE
                 btnMasukUjian.visibility = View.VISIBLE
                 btnMasukUjian.isEnabled = true
+
+                if (showVerifiedPopup && !isUjianAktif && layoutInput.visibility == View.VISIBLE) {
+                    hasShownVerifiedPopupOnLaunch = true
+                    showVerifiedPopupBanner()
+                }
             }
             else -> {
+                hideVerifiedPopupBanner(immediate = true)
                 cardDeviceBlocked.visibility = View.GONE
                 cardActivation.visibility = View.VISIBLE
-                tvDeviceVerifiedBadge.visibility = View.GONE
                 btnMasukUjian.visibility = View.GONE
                 btnMasukUjian.isEnabled = false
                 tvActivationDeviceId.text = getString(R.string.activation_device_id_format, shortId)
@@ -520,6 +601,38 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showVerifiedPopupBanner() {
+        mainHandler.removeCallbacks(hideVerifiedPopupRunnable)
+        cardVerifiedPopup.animate().cancel()
+        cardVerifiedPopup.alpha = 0f
+        cardVerifiedPopup.translationY = -24f
+        cardVerifiedPopup.visibility = View.VISIBLE
+        cardVerifiedPopup.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(240L)
+            .start()
+        mainHandler.postDelayed(hideVerifiedPopupRunnable, VERIFIED_POPUP_DURATION_MS)
+    }
+
+    private fun hideVerifiedPopupBanner(immediate: Boolean = false) {
+        mainHandler.removeCallbacks(hideVerifiedPopupRunnable)
+        cardVerifiedPopup.animate().cancel()
+        if (cardVerifiedPopup.visibility != View.VISIBLE) return
+        if (immediate) {
+            cardVerifiedPopup.visibility = View.GONE
+            return
+        }
+        cardVerifiedPopup.animate()
+            .alpha(0f)
+            .translationY(-16f)
+            .setDuration(220L)
+            .withEndAction {
+                cardVerifiedPopup.visibility = View.GONE
+            }
+            .start()
     }
 
     private fun keluarKeLayarUtamaKarenaBlokirAdmin() {
@@ -561,7 +674,7 @@ class MainActivity : AppCompatActivity() {
                     is AppActivationClient.DeviceStatusResult.Active -> {
                         if (wasRevoked) {
                             deviceActivationStore.setRevokedForDevice(currentDeviceId, false)
-                            refreshActivationUiState()
+                            refreshActivationUiState(showVerifiedPopup = true)
                             showToast(R.string.msg_device_restored)
                         } else if (!wasActivated && result.activatedAt.isNotEmpty()) {
                             deviceActivationStore.saveActivation(
@@ -569,7 +682,7 @@ class MainActivity : AppCompatActivity() {
                                 tokenCode = "SYNCED",
                                 activatedAt = result.activatedAt
                             )
-                            refreshActivationUiState()
+                            refreshActivationUiState(showVerifiedPopup = true)
                         }
                     }
                     is AppActivationClient.DeviceStatusResult.Revoked -> {
@@ -674,8 +787,7 @@ class MainActivity : AppCompatActivity() {
                         etActivationCode.text?.clear()
                         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                         imm?.hideSoftInputFromWindow(etActivationCode.windowToken, 0)
-                        refreshActivationUiState()
-                        showToast(R.string.msg_activation_success)
+                        refreshActivationUiState(showVerifiedPopup = true)
                     }
                     is AppActivationClient.ActivationResult.Rejected -> {
                         showActivationError(result.message)
@@ -975,6 +1087,7 @@ class MainActivity : AppCompatActivity() {
 
         layoutWebView.visibility = View.GONE
         layoutBlokir.visibility = View.VISIBLE
+        ViewCompat.requestApplyInsets(rootContainer)
         pemicuLayarDanKeyboard(etPasswordBuka)
     }
 
@@ -1129,6 +1242,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onGlobalLayout() {
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                     imm?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+                    scrollBlokir.smoothScrollTo(0, btnBukaBlokir.bottom)
                     layoutBlokir.viewTreeObserver.removeOnGlobalLayoutListener(this)
                 }
             }
@@ -1138,6 +1252,7 @@ class MainActivity : AppCompatActivity() {
             if (isBlokirTerbuka()) {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                 imm?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+                scrollBlokir.smoothScrollTo(0, btnBukaBlokir.bottom)
             }
         }, 300L)
     }
@@ -1383,9 +1498,24 @@ class MainActivity : AppCompatActivity() {
 
         updateClockDisplay()
         refreshNetworkDisplay()
+
+        if (!isSpeedTickerActive) {
+            isSpeedTickerActive = true
+            lastTrafficSampleBytes = readTotalTrafficBytes()
+            lastTrafficSampleAtMs = SystemClock.elapsedRealtime()
+            mainHandler.removeCallbacks(networkSpeedRunnable)
+            mainHandler.postDelayed(networkSpeedRunnable, NETWORK_SPEED_INTERVAL_MS)
+        }
     }
 
     private fun unregisterTelemetryObservers() {
+        if (isSpeedTickerActive) {
+            isSpeedTickerActive = false
+            mainHandler.removeCallbacks(networkSpeedRunnable)
+            lastTrafficSampleBytes = -1L
+            lastTrafficSampleAtMs = -1L
+        }
+
         if (isTelemetryRegistered) {
             try {
                 unregisterReceiver(timeReceiver)
@@ -1453,9 +1583,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyNetworkState(state: DeviceTelemetryHelper.NetworkState) {
+        isCurrentNetworkConnected = state.isConnected
         tvNetworkStatus.text = state.label
         val colorRes = if (state.isConnected) R.color.cbt_green else R.color.cbt_red
         tvNetworkStatus.setTextColor(ContextCompat.getColor(this, colorRes))
+
+        if (!state.isConnected) {
+            tvNetworkSpeed.visibility = View.GONE
+        } else {
+            if (tvNetworkSpeed.visibility != View.VISIBLE) {
+                tvNetworkSpeed.text = "0 B/s"
+                tvNetworkSpeed.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun readTotalTrafficBytes(): Long {
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        return if (rx >= 0L && tx >= 0L) rx + tx else -1L
+    }
+
+    private fun updateNetworkSpeedDisplay() {
+        if (!isCurrentNetworkConnected) {
+            tvNetworkSpeed.visibility = View.GONE
+            return
+        }
+
+        val nowMs = SystemClock.elapsedRealtime()
+        val currentBytes = readTotalTrafficBytes()
+        val speedText = if (currentBytes >= 0L && lastTrafficSampleBytes >= 0L && lastTrafficSampleAtMs > 0L) {
+            val bytesPerSec = DeviceTelemetryHelper.computeTrafficSpeedBytesPerSec(
+                previousTotalBytes = lastTrafficSampleBytes,
+                currentTotalBytes = currentBytes,
+                elapsedMs = nowMs - lastTrafficSampleAtMs
+            )
+            DeviceTelemetryHelper.formatNetworkSpeed(bytesPerSec)
+        } else {
+            val cm = connectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            DeviceTelemetryHelper.formatLinkSpeedFallback(caps?.linkDownstreamBandwidthKbps ?: 0)
+        }
+
+        lastTrafficSampleBytes = currentBytes
+        lastTrafficSampleAtMs = nowMs
+
+        tvNetworkSpeed.text = speedText
+        tvNetworkSpeed.visibility = View.VISIBLE
     }
 
     private fun resolveFallbackStatusBarHeight(): Int {
@@ -1473,6 +1647,8 @@ class MainActivity : AppCompatActivity() {
         private const val TOKEN_REQUEST_TAG = "CBT_SUPERVISOR_TOKEN_REQ"
         private const val ACTIVATION_REQUEST_TAG = "CBT_DEVICE_ACTIVATION_REQ"
         private const val UNLOCK_GRACE_PERIOD_MS = 1000L
+        private const val VERIFIED_POPUP_DURATION_MS = 3000L
+        private const val NETWORK_SPEED_INTERVAL_MS = 1000L
 
         val ANTI_CACHE_HEADERS: Map<String, String> = mapOf(
             "Cache-Control" to "no-cache, no-store, must-revalidate",

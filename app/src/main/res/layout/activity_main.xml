@@ -6,247 +6,248 @@
     android:layout_height="match_parent"
     android:background="#FFF9F9F9">
 
-    <!-- 1. Halaman Selamat Datang -->
+    <!-- 1. Halaman Selamat Datang (Scrollable agar input token tidak pernah tertutup keyboard) -->
     <LinearLayout
         android:id="@+id/layoutInput"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="32dp"
         android:visibility="visible">
 
-        <View
+        <ScrollView
+            android:id="@+id/scrollInput"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.6" />
-
-        <ImageView
-            android:id="@+id/ivLogoSekolah"
-            android:layout_width="124dp"
-            android:layout_height="124dp"
-            android:layout_marginBottom="18dp"
-            android:contentDescription="@string/cd_logo_sekolah"
-            android:scaleType="fitCenter"
-            android:src="@drawable/logo_sman2_tuban" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/welcome_title"
-            android:textColor="@color/cbt_green"
-            android:textSize="32sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:fontFamily="sans-serif"
-            android:text="@string/welcome_subtitle"
-            android:textColor="@color/cbt_text_secondary"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/tvDeviceVerifiedBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="#FFE8F5E9"
-            android:paddingStart="12dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="5dp"
-            android:text="@string/msg_activation_verified_badge"
-            android:textColor="@color/cbt_green"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <!-- Kartu Verifikasi Awal (Hanya tampil 1x di perangkat baru) -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardActivation"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:visibility="gone"
-            app:cardBackgroundColor="@color/white"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="3dp"
-            app:strokeColor="#FFD1D5DB"
-            app:strokeWidth="1dp">
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:padding="28dp">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.5" />
+
+                <ImageView
+                    android:id="@+id/ivLogoSekolah"
+                    android:layout_width="116dp"
+                    android:layout_height="116dp"
+                    android:layout_marginBottom="16dp"
+                    android:contentDescription="@string/cd_logo_sekolah"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/logo_sman2_tuban" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/activation_title"
-                    android:textColor="@color/cbt_text_primary"
-                    android:textSize="16sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/welcome_title"
+                    android:textColor="@color/cbt_green"
+                    android:textSize="30sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="@string/activation_subtitle"
+                    android:fontFamily="sans-serif"
+                    android:text="@string/welcome_subtitle"
                     android:textColor="@color/cbt_text_secondary"
-                    android:textSize="12.5sp" />
+                    android:textSize="16sp" />
 
-                <TextView
-                    android:id="@+id/tvActivationDeviceId"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#FF64748B"
-                    android:textSize="11sp" />
-
-                <EditText
-                    android:id="@+id/etActivationCode"
+                <!-- Kartu Verifikasi Awal (Hanya tampil 1x di perangkat baru) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardActivation"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_password_input"
-                    android:gravity="center"
-                    android:hint="@string/hint_activation_code"
-                    android:imeOptions="actionDone"
-                    android:inputType="textCapCharacters|textVisiblePassword"
-                    android:letterSpacing="0.18"
-                    android:maxLength="20"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:singleLine="true"
-                    android:textColor="@color/cbt_green"
-                    android:textColorHint="#FF9CA3AF"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/white"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="#FFD1D5DB"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/activation_title"
+                            android:textColor="@color/cbt_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="@string/activation_subtitle"
+                            android:textColor="@color/cbt_text_secondary"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvActivationDeviceId"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="monospace"
+                            android:textColor="#FF64748B"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/etActivationCode"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_password_input"
+                            android:gravity="center"
+                            android:hint="@string/hint_activation_code"
+                            android:imeOptions="actionDone"
+                            android:inputType="textCapCharacters|textVisiblePassword"
+                            android:letterSpacing="0.18"
+                            android:maxLength="20"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:singleLine="true"
+                            android:textColor="@color/cbt_green"
+                            android:textColorHint="#FF9CA3AF"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvActivationError"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:textColor="@color/cbt_red"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnVerifyActivation"
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/btn_verify_activation"
+                            android:textColor="@color/white"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/cbt_green"
+                            app:cornerRadius="8dp" />
+
+                        <ProgressBar
+                            android:id="@+id/progressActivation"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Kartu Pemblokiran Perangkat oleh Admin -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardDeviceBlocked"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="#FFFEF2F2"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="@color/cbt_red"
+                    app:strokeWidth="1.5dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:id="@+id/tvBlockedDeviceTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/blocked_device_title"
+                            android:textColor="@color/cbt_red"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBlockedDeviceMessage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:text="@string/blocked_device_default_msg"
+                            android:textColor="@color/cbt_text_primary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvBlockedDeviceId"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="monospace"
+                            android:textColor="#FF64748B"
+                            android:textSize="11sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRecheckDeviceStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="14dp"
+                            android:text="@string/btn_recheck_device_status"
+                            android:textColor="@color/white"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/cbt_red"
+                            app:cornerRadius="8dp" />
+
+                        <ProgressBar
+                            android:id="@+id/progressRecheckStatus"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.8" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMasukUjian"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="16dp"
+                    android:elevation="4dp"
+                    android:text="@string/btn_start"
+                    android:textColor="@color/white"
                     android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvActivationError"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:textColor="@color/cbt_red"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnVerifyActivation"
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/btn_verify_activation"
-                    android:textColor="@color/white"
-                    android:textSize="14sp"
                     android:textStyle="bold"
-                    app:backgroundTint="@color/cbt_green"
+                    app:backgroundTint="@color/cbt_teal"
                     app:cornerRadius="8dp" />
-
-                <ProgressBar
-                    android:id="@+id/progressActivation"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginTop="8dp"
-                    android:visibility="gone" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Kartu Pemblokiran Perangkat oleh Admin -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardDeviceBlocked"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:visibility="gone"
-            app:cardBackgroundColor="#FFFEF2F2"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="3dp"
-            app:strokeColor="@color/cbt_red"
-            app:strokeWidth="1.5dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:id="@+id/tvBlockedDeviceTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/blocked_device_title"
-                    android:textColor="@color/cbt_red"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBlockedDeviceMessage"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:text="@string/blocked_device_default_msg"
-                    android:textColor="@color/cbt_text_primary"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tvBlockedDeviceId"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
-                    android:textColor="#FF64748B"
-                    android:textSize="11sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRecheckDeviceStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="14dp"
-                    android:text="@string/btn_recheck_device_status"
-                    android:textColor="@color/white"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/cbt_red"
-                    app:cornerRadius="8dp" />
-
-                <ProgressBar
-                    android:id="@+id/progressRecheckStatus"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_marginTop="8dp"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1.0" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnMasukUjian"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginBottom="24dp"
-            android:elevation="4dp"
-            android:text="@string/btn_start"
-            android:textColor="@color/white"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/cbt_teal"
-            app:cornerRadius="8dp" />
+        </ScrollView>
     </LinearLayout>
 
     <!-- 2. Browser CBT (Header Atas + ProgressBar + BackAwareWebView) -->
@@ -287,6 +288,7 @@
                         android:id="@+id/tvClock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:singleLine="true"
                         android:text="--:--"
                         android:textColor="@color/cbt_text_primary"
                         android:textSize="10sp"
@@ -305,6 +307,7 @@
                         android:id="@+id/tvBattery"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:singleLine="true"
                         android:text="--%"
                         android:textColor="@color/cbt_text_primary"
                         android:textSize="10sp"
@@ -323,10 +326,24 @@
                         android:id="@+id/tvNetworkStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:singleLine="true"
                         android:text="Offline"
                         android:textColor="@color/cbt_green"
                         android:textSize="10sp"
                         android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvNetworkSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:textColor="@color/cbt_text_secondary"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <TextView
@@ -392,7 +409,7 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- 3. Layar Blokir / Konfirmasi Keluar -->
+    <!-- 3. Layar Blokir / Konfirmasi Keluar (Scrollable agar password & tombol tidak tertutup keyboard) -->
     <LinearLayout
         android:id="@+id/layoutBlokir"
         android:layout_width="match_parent"
@@ -400,55 +417,105 @@
         android:background="@color/cbt_red"
         android:clickable="true"
         android:focusable="true"
-        android:gravity="center"
         android:orientation="vertical"
-        android:padding="32dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tvJudulBlokir"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:gravity="center"
-            android:text="@string/title_aksi_diblokir"
-            android:textColor="@color/white"
-            android:textSize="26sp"
-            android:textStyle="bold" />
+        <ScrollView
+            android:id="@+id/scrollBlokir"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/tvPesanBlokir"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:gravity="center"
-            android:text="@string/msg_aksi_diblokir"
-            android:textColor="@color/white"
-            android:textSize="14sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-        <com.example.exambrow.BackAwareEditText
-            android:id="@+id/etPasswordBuka"
-            android:layout_width="260dp"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_password_input"
-            android:hint="@string/hint_password_pengawas"
-            android:imeOptions="actionDone"
-            android:inputType="textPassword"
-            android:padding="12dp"
-            android:singleLine="true"
-            android:textColor="@color/black"
-            android:textColorHint="#FF777777" />
+                <TextView
+                    android:id="@+id/tvJudulBlokir"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center"
+                    android:text="@string/title_aksi_diblokir"
+                    android:textColor="@color/white"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBukaBlokir"
-            android:layout_width="260dp"
-            android:layout_height="48dp"
-            android:text="@string/btn_proses"
-            android:textColor="@color/cbt_red"
-            android:textStyle="bold"
-            app:backgroundTint="@color/white"
-            app:cornerRadius="6dp" />
+                <TextView
+                    android:id="@+id/tvPesanBlokir"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="24dp"
+                    android:gravity="center"
+                    android:text="@string/msg_aksi_diblokir"
+                    android:textColor="@color/white"
+                    android:textSize="14sp" />
+
+                <com.example.exambrow.BackAwareEditText
+                    android:id="@+id/etPasswordBuka"
+                    android:layout_width="260dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_password_input"
+                    android:hint="@string/hint_password_pengawas"
+                    android:imeOptions="actionDone"
+                    android:inputType="textPassword"
+                    android:padding="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/black"
+                    android:textColorHint="#FF777777" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBukaBlokir"
+                    android:layout_width="260dp"
+                    android:layout_height="48dp"
+                    android:text="@string/btn_proses"
+                    android:textColor="@color/cbt_red"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/white"
+                    app:cornerRadius="6dp" />
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
+
+    <!-- 4. Pop-up Sementara (Auto-hilang beberapa detik) saat Perangkat Terverifikasi Permanen -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardVerifiedPopup"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="48dp"
+        android:layout_marginEnd="20dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone"
+        app:cardBackgroundColor="#FFE8F5E9"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="10dp"
+        app:strokeColor="@color/cbt_green"
+        app:strokeWidth="1.5dp">
+
+        <TextView
+            android:id="@+id/tvVerifiedPopupText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingStart="18dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="10dp"
+            android:text="@string/msg_activation_verified_badge"
+            android:textColor="@color/cbt_green"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </com.google.android.material.card.MaterialCardView>
 
 </RelativeLayout>

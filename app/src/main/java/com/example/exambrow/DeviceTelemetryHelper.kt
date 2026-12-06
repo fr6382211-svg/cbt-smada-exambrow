@@ -118,4 +118,43 @@ object DeviceTelemetryHelper {
         formatter.timeZone = timeZone
         return formatter.format(Date(timestampMillis))
     }
+
+    fun computeTrafficSpeedBytesPerSec(
+        previousTotalBytes: Long,
+        currentTotalBytes: Long,
+        elapsedMs: Long
+    ): Long {
+        if (previousTotalBytes < 0L || currentTotalBytes < 0L || elapsedMs <= 0L) {
+            return -1L
+        }
+        val delta = currentTotalBytes - previousTotalBytes
+        if (delta <= 0L) return 0L
+        return ((delta * 1000.0) / elapsedMs).toLong().coerceAtLeast(0L)
+    }
+
+    fun formatNetworkSpeed(bytesPerSecond: Long): String {
+        if (bytesPerSecond < 0L) return "--"
+        if (bytesPerSecond < 1024L) {
+            return "$bytesPerSecond B/s"
+        }
+        val kbps = bytesPerSecond / 1024.0
+        if (kbps < 1024.0) {
+            return if (kbps < 10.0) {
+                String.format(Locale.US, "%.1f KB/s", kbps)
+            } else {
+                String.format(Locale.US, "%.0f KB/s", kbps)
+            }
+        }
+        val mbps = kbps / 1024.0
+        return String.format(Locale.US, "%.1f MB/s", mbps)
+    }
+
+    fun formatLinkSpeedFallback(downstreamKbps: Int): String {
+        if (downstreamKbps <= 0) return "--"
+        return if (downstreamKbps >= 1000) {
+            String.format(Locale.US, "%.0f Mbps", downstreamKbps / 1000.0)
+        } else {
+            "$downstreamKbps Kbps"
+        }
+    }
 }

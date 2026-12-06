@@ -50,4 +50,18 @@ class DeviceTelemetryHelperTest {
         val formatted = DeviceTelemetryHelper.formatClock(utcMillis, TimeZone.getTimeZone("GMT+7"))
         assertEquals("14:05", formatted)
     }
+
+    @Test
+    fun `traffic speed computes bytes per second and formats B, KB, MB cleanly`() {
+        assertEquals(20480L, DeviceTelemetryHelper.computeTrafficSpeedBytesPerSec(1000L, 21480L, 1000L))
+        assertEquals(0L, DeviceTelemetryHelper.computeTrafficSpeedBytesPerSec(5000L, 3000L, 1000L))
+        assertEquals(-1L, DeviceTelemetryHelper.computeTrafficSpeedBytesPerSec(-1L, 5000L, 1000L))
+
+        assertEquals("0 B/s", DeviceTelemetryHelper.formatNetworkSpeed(0L))
+        assertEquals("512 B/s", DeviceTelemetryHelper.formatNetworkSpeed(512L))
+        assertEquals("2.5 KB/s", DeviceTelemetryHelper.formatNetworkSpeed(2560L))
+        assertEquals("48 KB/s", DeviceTelemetryHelper.formatNetworkSpeed(49152L))
+        assertEquals("1.5 MB/s", DeviceTelemetryHelper.formatNetworkSpeed(1572864L))
+        assertEquals("72 Mbps", DeviceTelemetryHelper.formatLinkSpeedFallback(72000))
+    }
 }
