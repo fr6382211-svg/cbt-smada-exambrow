@@ -1,17 +1,27 @@
 (function () {
   const cfg = window.CBT_SUPABASE_CONFIG || {};
-  const intervalSec = Number(cfg.REFRESH_INTERVAL_SECONDS || 10);
+  const defaultIntervalSec = Number(cfg.REFRESH_INTERVAL_SECONDS || 10);
 
   const tokenBox = document.getElementById("tokenBox");
   const refreshLabel = document.getElementById("refreshLabel");
   const statusNote = document.getElementById("statusNote");
+  const btnRefreshManual = document.getElementById("btnRefreshManual");
 
-  let remainingSec = intervalSec;
+  let activeIntervalSec = defaultIntervalSec;
+  let remainingSec = defaultIntervalSec;
+  let isFetching = false;
 
-  async function fetchActiveToken() {
+  async function fetchActiveToken(forceRotate = false) {
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_PUBLISHABLE_KEY) {
       renderError("Konfigurasi Supabase belum diisi.");
       return;
+    }
+    if (isFetching) return;
+
+    isFetching = true;
+    if (forceRotate) {
+      btnRefreshManual.disabled = true;
+      btnRefreshManual.classList.add("is-spinning");
     }
 
     try {
@@ -22,7 +32,7 @@
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: "{}"
+        body: JSON.stringify({ p_force_rotate: Boolean(forceRotate) })
       });
 
       if (!res.ok) {
@@ -39,16 +49,32 @@
       if (data && data.active && data.token) {
         tokenBox.className = "token-box";
         tokenBox.textContent = String(data.token).trim().toUpperCase();
+
+        activeIntervalSec = Number(data.rotation_interval_seconds || defaultIntervalSec);
+        const serverRemaining = Number(data.seconds_until_next_rotation || activeIntervalSec);
+        remainingSec = forceRotate ? activeIntervalSec : Math.max(1, Math.min(activeIntervalSec, serverRemaining));
+
+        const modeText = data.auto_rotate === false
+          ? "Token tetap (auto-rotasi nonaktif)"
+          : `Auto-rotasi random tiap ${activeIntervalSec}s`;
+
         statusNote.textContent = data.updated_at
-          ? `Terakhir diperbarui: ${formatLocalTime(data.updated_at)}`
-          : "";
+          ? `${modeText} • Diperbarui: ${formatLocalTime(data.updated_at)}`
+          : modeText;
       } else {
         tokenBox.className = "token-box is-paused";
         tokenBox.textContent = "NONAKTIF";
+        remainingSec = activeIntervalSec;
         statusNote.textContent = "Verifikasi perangkat baru sedang dijeda oleh admin.";
       }
-    } catch (err) {
+
+      refreshLabel.textContent = `Auto-refresh aktif (${remainingSec}s)`;
+    } catch (_) {
       renderError("Koneksi terputus. Mencoba lagi otomatis...");
+    } finally {
+      isFetching = false;
+      btnRefreshManual.disabled = false;
+      btnRefreshManual.classList.remove("is-spinning");
     }
   }
 
@@ -75,16 +101,21 @@
   }
 
   function tickCountdown() {
+    if (isFetching) return;
     remainingSec -= 1;
     if (remainingSec <= 0) {
-      remainingSec = intervalSec;
-      refreshLabel.textContent = `Auto-refresh aktif (${intervalSec}s)`;
-      fetchActiveToken();
+      remainingSec = activeIntervalSec;
+      refreshLabel.textContent = `Auto-refresh aktif (${activeIntervalSec}s)`;
+      fetchActiveToken(false);
     } else {
       refreshLabel.textContent = `Auto-refresh aktif (${remainingSec}s)`;
     }
   }
 
-  fetchActiveToken();
+  btnRefreshManual.addEventListener("click", () => {
+    fetchActiveToken(true);
+  });
+
+  fetchActiveToken(false);
   setInterval(tickCountdown, 1000);
 })();

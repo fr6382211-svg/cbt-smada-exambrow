@@ -100,13 +100,68 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 24px;
   padding: 8px 18px;
   border-radius: 999px;
   background-color: var(--pill-bg);
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
+}
+
+.monitor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.btn-refresh-manual {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-refresh-manual:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.btn-refresh-manual:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-refresh-manual:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.refresh-icon {
+  display: inline-block;
+  transition: transform 0.4s ease;
+}
+
+.btn-refresh-manual.is-spinning .refresh-icon {
+  animation: spin360 0.55s linear infinite;
+}
+
+@keyframes spin360 {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .monitor-status-note {

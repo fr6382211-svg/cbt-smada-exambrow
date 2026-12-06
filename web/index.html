@@ -16,9 +16,16 @@
 
       <div id="tokenBox" class="token-box">-----</div>
 
-      <div id="refreshPill" class="refresh-pill">
-        <span>🔄</span>
-        <span id="refreshLabel">Auto-refresh aktif (10s)</span>
+      <div class="monitor-actions">
+        <div id="refreshPill" class="refresh-pill">
+          <span>🔄</span>
+          <span id="refreshLabel">Auto-refresh aktif (10s)</span>
+        </div>
+
+        <button id="btnRefreshManual" class="btn-refresh-manual" type="button" title="Acak dan perbarui token sekarang">
+          <span class="refresh-icon">↻</span>
+          <span>Refresh Manual</span>
+        </button>
       </div>
 
       <p id="statusNote" class="monitor-status-note"></p>

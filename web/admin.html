@@ -71,9 +71,17 @@
             </div>
           </div>
 
+          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <input id="chkAutoRotate" type="checkbox" checked style="width: 16px; height: 16px;" />
+            <label for="chkAutoRotate" style="margin: 0; cursor: pointer;">
+              Auto-rotasi token random otomatis setiap 10 detik
+            </label>
+          </div>
+
           <div class="btn-row">
-            <button id="btnGenerateToken" class="btn btn-secondary" type="button">Acak Token (5 Karakter)</button>
-            <button id="btnSaveToken" class="btn btn-primary" type="submit">Simpan &amp; Aktifkan Token</button>
+            <button id="btnForceRotateNow" class="btn btn-secondary" type="button">↻ Refresh / Acak Token Sekarang</button>
+            <button id="btnGenerateToken" class="btn btn-secondary" type="button">Isi Kode Acak</button>
+            <button id="btnSaveToken" class="btn btn-primary" type="submit">Simpan Pengaturan Token</button>
             <button id="btnTogglePause" class="btn btn-danger" type="button">Jeda / Nonaktifkan Verifikasi</button>
           </div>
         </form>

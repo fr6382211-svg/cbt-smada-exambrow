@@ -17,6 +17,8 @@
   const tokenForm = document.getElementById("tokenForm");
   const inputNewToken = document.getElementById("inputNewToken");
   const inputTokenNote = document.getElementById("inputTokenNote");
+  const chkAutoRotate = document.getElementById("chkAutoRotate");
+  const btnForceRotateNow = document.getElementById("btnForceRotateNow");
   const btnGenerateToken = document.getElementById("btnGenerateToken");
   const btnTogglePause = document.getElementById("btnTogglePause");
 
@@ -101,11 +103,11 @@
     await Promise.all([loadCurrentToken(), loadDevices()]);
   }
 
-  async function loadCurrentToken() {
+  async function loadCurrentToken(forceRotate = false) {
     try {
       const res = await apiFetch("/rest/v1/rpc/get_active_app_token", {
         method: "POST",
-        body: "{}"
+        body: JSON.stringify({ p_force_rotate: Boolean(forceRotate) })
       });
       if (!res.ok) {
         showAlert("Gagal memuat status token. Pastikan supabase/schema.sql sudah dijalankan.", "error");
@@ -114,7 +116,8 @@
       const data = await res.json();
       currentTokenState = {
         token: data.token || "",
-        active: Boolean(data.active)
+        active: Boolean(data.active),
+        autoRotate: data.auto_rotate !== false
       };
       renderCurrentToken(data);
     } catch (_) {
@@ -130,9 +133,10 @@
       adminTokenPreview.style.padding = "12px 24px";
       adminTokenPreview.textContent = data.token;
       adminTokenStatusBadge.className = "badge badge-active";
-      adminTokenStatusBadge.textContent = "AKTIF";
+      adminTokenStatusBadge.textContent = data.auto_rotate === false ? "AKTIF (TETAP)" : "AKTIF (AUTO 10s)";
       btnTogglePause.textContent = "Jeda / Nonaktifkan Verifikasi";
-      if (!inputNewToken.value) {
+      chkAutoRotate.checked = data.auto_rotate !== false;
+      if (!inputNewToken.value || document.activeElement !== inputNewToken) {
         inputNewToken.value = data.token;
       }
     } else {
@@ -323,6 +327,12 @@
     updateAuthUi();
   });
 
+  btnForceRotateNow.addEventListener("click", async () => {
+    hideAlert();
+    await loadCurrentToken(true);
+    showAlert(`Token random baru "${currentTokenState.token}" berhasil dibuat.`, "success");
+  });
+
   btnGenerateToken.addEventListener("click", () => {
     inputNewToken.value = generateRandomToken(5);
   });
@@ -332,21 +342,29 @@
     hideAlert();
     const code = inputNewToken.value.trim().toUpperCase();
     if (!code) return;
+    const autoRotate = Boolean(chkAutoRotate.checked);
     try {
       const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
         method: "POST",
         body: JSON.stringify({
           p_new_token: code,
           p_is_active: true,
-          p_note: inputTokenNote.value.trim()
+          p_note: inputTokenNote.value.trim(),
+          p_auto_rotate: autoRotate,
+          p_rotation_interval_seconds: 10
         })
       });
       if (!res.ok) {
         showAlert("Gagal menyimpan token ke Supabase.", "error");
         return;
       }
-      showAlert(`Token baru "${code}" berhasil diaktifkan.`, "success");
-      await loadCurrentToken();
+      showAlert(
+        autoRotate
+          ? `Token "${code}" aktif dengan auto-rotasi random tiap 10 detik.`
+          : `Token tetap "${code}" berhasil diaktifkan.`,
+        "success"
+      );
+      await loadCurrentToken(false);
     } catch (_) {
       // handled
     }
@@ -362,7 +380,9 @@
         body: JSON.stringify({
           p_new_token: targetCode,
           p_is_active: targetActive,
-          p_note: inputTokenNote.value.trim()
+          p_note: inputTokenNote.value.trim(),
+          p_auto_rotate: Boolean(chkAutoRotate.checked),
+          p_rotation_interval_seconds: 10
         })
       });
       if (!res.ok) {
@@ -373,7 +393,7 @@
         targetActive ? `Token "${targetCode}" kembali AKTIF.` : "Verifikasi perangkat baru telah DIJEDA.",
         "success"
       );
-      await loadCurrentToken();
+      await loadCurrentToken(false);
     } catch (_) {
       // handled
     }
@@ -381,6 +401,12 @@
 
   deviceSearch.addEventListener("input", renderDevicesTable);
   btnRefreshDevices.addEventListener("click", loadDevices);
+
+  setInterval(() => {
+    if (currentSession && currentSession.access_token && currentTokenState.active) {
+      loadCurrentToken(false);
+    }
+  }, 10000);
 
   updateAuthUi();
 })();
