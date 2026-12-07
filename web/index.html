@@ -21,6 +21,14 @@
 
         <div class="topbar-actions">
           <span id="liveClock" class="clock-chip" aria-label="Jam sekarang">--:--:--</span>
+          <a id="btnTopbarDownload" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.0.apk" class="btn btn-soft-blue btn-sm" title="Unduh aplikasi ExamBrow Android terbaru">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Unduh APK</span>
+          </a>
           <button id="btnFullscreen" class="btn btn-secondary btn-sm" type="button" title="Tampilan layar penuh untuk proyektor kelas">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
@@ -91,24 +99,60 @@
         <p id="statusNote" class="monitor-status-note">Menghubungkan ke server token...</p>
       </section>
 
-      <!-- Kartu download APK otomatis tampil jika admin sudah mengisi URL rilis APK -->
-      <section id="apkDownloadBanner" class="apk-download-card hidden" aria-label="Unduh Aplikasi ExamBrow">
-        <div class="apk-download-info">
-          <div class="apk-icon-box" aria-hidden="true">
-            <svg class="icon icon-lg" viewBox="0 0 24 24">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
+      <!-- Kartu unduh aplikasi Android terbaru (selalu tampil; prioritas: Remote Config Admin -> GitHub Releases -> APK bawaan server) -->
+      <section id="apkDownloadBanner" class="apk-download-card" aria-label="Unduh Aplikasi ExamBrow Terbaru">
+        <div class="apk-card-top">
+          <div class="apk-download-info">
+            <div class="apk-icon-box" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                <line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+            </div>
+            <div class="apk-text-wrap">
+              <div class="apk-title-row">
+                <span class="apk-download-title">Aplikasi ExamBrow Android</span>
+                <span id="apkVersionBadge" class="apk-ver-pill">v1.0 • Terbaru</span>
+              </div>
+              <div id="apkVersionMeta" class="apk-download-sub">
+                Build 1 • 7,5 MB • Android 7.0+ • Timpa langsung tanpa uninstall
+              </div>
+            </div>
           </div>
-          <div>
-            <div class="apk-download-title">Aplikasi ExamBrow Terbaru</div>
-            <div id="apkVersionMeta" class="apk-download-sub">Versi terbaru tersedia untuk Android</div>
+
+          <div class="apk-actions">
+            <button id="btnCopyApkLink" class="btn btn-secondary btn-sm" type="button" title="Salin link download APK untuk dibagikan">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+              <span id="copyApkLinkLabel">Salin Link</span>
+            </button>
+            <a id="apkDownloadLink" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.0.apk" class="btn btn-primary btn-sm">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Unduh APK</span>
+            </a>
           </div>
         </div>
-        <a id="apkDownloadLink" href="#" class="btn btn-soft-blue btn-sm" target="_blank" rel="noopener noreferrer">
-          Unduh APK
-        </a>
+
+        <div class="apk-card-footer">
+          <span id="apkSourceMeta" class="apk-source-meta">Siap unduh langsung • Memeriksa pembaruan rilis...</span>
+          <button id="btnApkGuide" class="apk-guide-toggle" type="button" aria-expanded="false" aria-controls="apkInstallGuide">
+            Cara Install / Update
+          </button>
+        </div>
+
+        <div id="apkInstallGuide" class="apk-guide hidden">
+          <ol>
+            <li>Ketuk tombol <strong>Unduh APK</strong> dan tunggu file selesai terunduh.</li>
+            <li>Buka file <code>.apk</code> tersebut; jika diminta Android, aktifkan izin <strong>Install aplikasi tidak dikenal</strong> untuk browser.</li>
+            <li>Ketuk <strong>Install / Update</strong>. Jika sudah terpasang sebelumnya, timpa langsung <em>tanpa uninstall</em> agar status verifikasi tetap aman.</li>
+          </ol>
+        </div>
       </section>
     </main>
 
