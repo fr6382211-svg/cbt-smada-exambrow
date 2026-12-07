@@ -32,10 +32,10 @@
   const GH_CACHE_TTL_MS = 15 * 60 * 1000;
   const FALLBACK_APK = {
     url: "./ExamBrow-latest.apk",
-    versionName: "1.0",
-    versionCode: 1,
-    fileName: "ExamBrow-SMADA-v1.0.apk",
-    sizeText: "7,5 MB",
+    versionName: "1.1",
+    versionCode: 2,
+    fileName: "ExamBrow-SMADA-v1.1.apk",
+    sizeText: "6,5 MB",
     notes: "Android 7.0+ • Timpa langsung tanpa uninstall",
     forceUpdate: false,
     sourceText: "Unduh langsung dari server • Tersedia 24 jam"

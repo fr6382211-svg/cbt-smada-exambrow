@@ -48,7 +48,8 @@ class HeaderControlHelper {
         headerContainer: View,
         layoutWebView: View,
         isPinned: Boolean,
-        statusBarTopInsetPx: Int
+        statusBarTopInsetPx: Int,
+        isImmersive: Boolean = isPinned
     ) {
         if (isPinned) {
             isHeaderVisible = true
@@ -58,7 +59,8 @@ class HeaderControlHelper {
         val topPadding = computeWebViewTopPadding(
             isPinned = isPinned,
             isHeaderVisible = isHeaderVisible,
-            statusBarTopInsetPx = statusBarTopInsetPx
+            statusBarTopInsetPx = statusBarTopInsetPx,
+            isImmersive = isImmersive
         )
         layoutWebView.setPadding(
             layoutWebView.paddingLeft,
@@ -72,21 +74,40 @@ class HeaderControlHelper {
         headerContainer: View,
         layoutWebView: View,
         isPinned: Boolean,
-        statusBarTopInsetPx: Int
+        statusBarTopInsetPx: Int,
+        isImmersive: Boolean = isPinned
     ): Boolean {
         if (isPinned) {
             isHeaderVisible = true
-            applyHeaderLayout(headerContainer, layoutWebView, isPinned = true, statusBarTopInsetPx = statusBarTopInsetPx)
+            applyHeaderLayout(
+                headerContainer,
+                layoutWebView,
+                isPinned = true,
+                statusBarTopInsetPx = statusBarTopInsetPx,
+                isImmersive = true
+            )
             return true
         }
         isHeaderVisible = !isHeaderVisible
-        applyHeaderLayout(headerContainer, layoutWebView, isPinned = false, statusBarTopInsetPx = statusBarTopInsetPx)
+        applyHeaderLayout(
+            headerContainer,
+            layoutWebView,
+            isPinned = false,
+            statusBarTopInsetPx = statusBarTopInsetPx,
+            isImmersive = isImmersive
+        )
         return isHeaderVisible
     }
 
     fun restoreHeaderForPinnedMode(headerContainer: View, layoutWebView: View) {
         isHeaderVisible = true
-        applyHeaderLayout(headerContainer, layoutWebView, isPinned = true, statusBarTopInsetPx = 0)
+        applyHeaderLayout(
+            headerContainer,
+            layoutWebView,
+            isPinned = true,
+            statusBarTopInsetPx = 0,
+            isImmersive = true
+        )
     }
 
     private fun dpToPx(context: Context, dp: Int): Int {
@@ -117,12 +138,13 @@ class HeaderControlHelper {
         fun computeWebViewTopPadding(
             isPinned: Boolean,
             isHeaderVisible: Boolean,
-            statusBarTopInsetPx: Int
+            statusBarTopInsetPx: Int,
+            isImmersive: Boolean = isPinned
         ): Int {
-            if (isPinned) {
+            if (isPinned || isImmersive) {
                 return 0
             }
-            // In UNPINNED mode the system status bar is visible, so keep layoutWebView safely
+            // When the system status bar is visible, keep layoutWebView safely
             // below the status bar regardless of whether headerContainer is visible or hidden.
             return statusBarTopInsetPx.coerceAtLeast(0)
         }

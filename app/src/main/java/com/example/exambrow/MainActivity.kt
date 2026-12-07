@@ -165,6 +165,7 @@ class MainActivity : AppCompatActivity() {
     private var modePasswordSekarang = MODE_BUKA_BLOKIR
     private var urlTerakhirDimuat = ""
     private var currentStatusBarInsetTop = 0
+    private var lastImeBottomPx = 0
 
     private var hasShownVerifiedPopupOnLaunch = false
     private var lastTrafficSampleBytes = -1L
@@ -184,6 +185,17 @@ class MainActivity : AppCompatActivity() {
 
     private val clearUnlockGraceRunnable = Runnable {
         isSedangBukaBlokir = false
+    }
+
+    private val reapplyImmersiveRunnable = Runnable {
+        if (!isFinishing &&
+            !isDestroyed &&
+            !isOpeningNetworkSettings &&
+            shouldUseExamImmersiveFullscreen() &&
+            hasWindowFocus()
+        ) {
+            examPinningController.enableImmersiveMode(window)
+        }
     }
 
     private val hideVerifiedPopupRunnable = Runnable {
@@ -354,37 +366,43 @@ class MainActivity : AppCompatActivity() {
                 cardVerifiedPopup.layoutParams = popupLp
             }
 
+            val isFullscreenExam = shouldUseExamImmersiveFullscreen()
+            val examTopPad = if (isFullscreenExam) 0 else currentStatusBarInsetTop
+            val examBottomPad = if (isFullscreenExam) imeInsets.bottom else bottomInsetWithIme
+
             headerControlHelper.applyHeaderLayout(
                 headerContainer = headerContainer,
                 layoutWebView = layoutWebView,
                 isPinned = examPinningController.isPinned,
-                statusBarTopInsetPx = currentStatusBarInsetTop
+                statusBarTopInsetPx = currentStatusBarInsetTop,
+                isImmersive = isFullscreenExam
             )
-            val webBottomPad = if (examPinningController.isPinned) {
-                imeInsets.bottom
-            } else {
-                bottomInsetWithIme
-            }
             layoutWebView.setPadding(
                 layoutWebView.paddingLeft,
                 layoutWebView.paddingTop,
                 layoutWebView.paddingRight,
-                webBottomPad
+                examBottomPad
             )
 
             layoutReconnect.setPadding(
                 0,
-                if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
+                examTopPad,
                 0,
-                bottomInsetWithIme
+                examBottomPad
             )
 
             layoutBlokir.setPadding(
                 0,
-                if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
+                examTopPad,
                 0,
-                bottomInsetWithIme
+                examBottomPad
             )
+
+            val imeJustClosed = lastImeBottomPx > 0 && imeInsets.bottom == 0
+            lastImeBottomPx = imeInsets.bottom
+            if (imeJustClosed && isFullscreenExam && !isOpeningNetworkSettings && hasWindowFocus()) {
+                examPinningController.enableImmersiveMode(window)
+            }
 
             if (imeInsets.bottom > 0) {
                 if (layoutInput.visibility == View.VISIBLE && cardActivation.visibility == View.VISIBLE) {
@@ -872,6 +890,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun keluarKeLayarUtamaKarenaBlokirAdmin() {
         mainHandler.removeCallbacks(clearUnlockGraceRunnable)
+        mainHandler.removeCallbacks(reapplyImmersiveRunnable)
         isUjianAktif = false
         isSedangBukaBlokir = false
         examPinningController.releaseForOfficialExit(this, activeDialogs)
@@ -1288,6 +1307,7 @@ class MainActivity : AppCompatActivity() {
     private fun openNetworkSettingsSafe(actions: List<String>) {
         isOpeningNetworkSettings = true
         hasPausedOrLostFocusForNetworkSettings = false
+        mainHandler.removeCallbacks(reapplyImmersiveRunnable)
         mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
         if (examPinningController.isPinned) {
             examPinningController.stopOsLockTaskSafe(this)
@@ -1313,6 +1333,8 @@ class MainActivity : AppCompatActivity() {
             hasPausedOrLostFocusForNetworkSettings = false
             if (examPinningController.isPinned) {
                 examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+            } else if (shouldUseExamImmersiveFullscreen()) {
+                scheduleImmersiveReapply()
             }
             showToast(R.string.msg_settings_not_available)
         }
@@ -1339,11 +1361,16 @@ class MainActivity : AppCompatActivity() {
             examPinningController.ensurePinnedIfRequired(this, activeDialogs)
             headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
         } else {
+            val isFullscreenExam = shouldUseExamImmersiveFullscreen()
+            if (isFullscreenExam) {
+                scheduleImmersiveReapply()
+            }
             headerControlHelper.applyHeaderLayout(
                 headerContainer = headerContainer,
                 layoutWebView = layoutWebView,
                 isPinned = false,
-                statusBarTopInsetPx = currentStatusBarInsetTop
+                statusBarTopInsetPx = currentStatusBarInsetTop,
+                isImmersive = isFullscreenExam
             )
         }
         ViewCompat.requestApplyInsets(rootContainer)
@@ -1430,12 +1457,24 @@ class MainActivity : AppCompatActivity() {
             onFinalizeResult()
             activeDialogs.remove(dialog)
             openWebDialogCount = (openWebDialogCount - 1).coerceAtLeast(0)
-            if (examPinningController.isPinned) {
+            if (shouldUseExamImmersiveFullscreen() && !isOpeningNetworkSettings) {
                 examPinningController.enableImmersiveMode(window)
             }
         }
         dialog.show()
         examPinningController.applySecureFlagToWindow(dialog.window, examPinningController.isPinned)
+    }
+
+    private fun shouldUseExamImmersiveFullscreen(): Boolean {
+        return !isProsesKeluarResmi && (isUjianAktif || examPinningController.isPinned)
+    }
+
+    private fun scheduleImmersiveReapply() {
+        mainHandler.removeCallbacks(reapplyImmersiveRunnable)
+        if (!shouldUseExamImmersiveFullscreen() || isOpeningNetworkSettings) return
+        examPinningController.enableImmersiveMode(window)
+        mainHandler.postDelayed(reapplyImmersiveRunnable, IMMERSIVE_REAPPLY_SHORT_DELAY_MS)
+        mainHandler.postDelayed(reapplyImmersiveRunnable, IMMERSIVE_REAPPLY_SETTLE_DELAY_MS)
     }
 
     private fun isBlokirTerbuka(): Boolean = layoutBlokir.visibility == View.VISIBLE
@@ -1490,6 +1529,8 @@ class MainActivity : AppCompatActivity() {
             layoutReconnect.visibility = View.VISIBLE
             if (repinIfNeeded && examPinningController.isPinned) {
                 examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+            } else if (shouldUseExamImmersiveFullscreen()) {
+                scheduleImmersiveReapply()
             }
             refreshNetworkDisplay()
             updateReconnectNetworkCard()
@@ -1505,13 +1546,19 @@ class MainActivity : AppCompatActivity() {
             examPinningController.ensurePinnedIfRequired(this, activeDialogs)
             headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
         } else {
+            val isFullscreenExam = shouldUseExamImmersiveFullscreen()
+            if (isFullscreenExam) {
+                scheduleImmersiveReapply()
+            }
             headerControlHelper.applyHeaderLayout(
                 headerContainer = headerContainer,
                 layoutWebView = layoutWebView,
                 isPinned = examPinningController.isPinned,
-                statusBarTopInsetPx = currentStatusBarInsetTop
+                statusBarTopInsetPx = currentStatusBarInsetTop,
+                isImmersive = isFullscreenExam
             )
         }
+        ViewCompat.requestApplyInsets(rootContainer)
 
         kembalikanFokusKeWebView()
 
@@ -1581,6 +1628,7 @@ class MainActivity : AppCompatActivity() {
         if (modePasswordSekarang == MODE_KELUAR_APLIKASI) {
             requestQueue.cancelAll(TOKEN_REQUEST_TAG)
             mainHandler.removeCallbacks(clearUnlockGraceRunnable)
+            mainHandler.removeCallbacks(reapplyImmersiveRunnable)
             isProsesKeluarResmi = true
             isUjianAktif = false
             isModeReconnect = false
@@ -1705,7 +1753,8 @@ class MainActivity : AppCompatActivity() {
                         headerContainer = headerContainer,
                         layoutWebView = layoutWebView,
                         isPinned = false,
-                        statusBarTopInsetPx = currentStatusBarInsetTop
+                        statusBarTopInsetPx = currentStatusBarInsetTop,
+                        isImmersive = shouldUseExamImmersiveFullscreen()
                     )
                     return true
                 }
@@ -1720,21 +1769,33 @@ class MainActivity : AppCompatActivity() {
         if (targetPinned) {
             mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
         }
-        val newMode = examPinningController.toggleMode(this, activeDialogs)
+        val keepImmersive = isUjianAktif && !isProsesKeluarResmi
+        val newMode = examPinningController.toggleMode(
+            this,
+            activeDialogs,
+            keepImmersiveWhenUnpinned = keepImmersive
+        )
         volumeDownDoublePressDetector.reset()
         volumeDownTriplePressDetector.reset()
 
         if (newMode == ExamPinningController.Mode.PINNED) {
             headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
+            scheduleImmersiveReapply()
             ViewCompat.requestApplyInsets(rootContainer)
             showToast(R.string.mode_pinned_aktif)
             checkEnvironmentSecurityNow()
         } else {
+            if (keepImmersive) {
+                scheduleImmersiveReapply()
+            } else {
+                mainHandler.removeCallbacks(reapplyImmersiveRunnable)
+            }
             headerControlHelper.applyHeaderLayout(
                 headerContainer = headerContainer,
                 layoutWebView = layoutWebView,
                 isPinned = false,
-                statusBarTopInsetPx = currentStatusBarInsetTop
+                statusBarTopInsetPx = currentStatusBarInsetTop,
+                isImmersive = keepImmersive
             )
             ViewCompat.requestApplyInsets(rootContainer)
             showToast(R.string.mode_unpinned_aktif)
@@ -1810,6 +1871,16 @@ class MainActivity : AppCompatActivity() {
         if (examPinningController.isPinned && !isOpeningNetworkSettings) {
             examPinningController.ensurePinnedIfRequired(this, activeDialogs)
             headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
+        } else if (shouldUseExamImmersiveFullscreen() && !isOpeningNetworkSettings) {
+            scheduleImmersiveReapply()
+            headerControlHelper.applyHeaderLayout(
+                headerContainer = headerContainer,
+                layoutWebView = layoutWebView,
+                isPinned = false,
+                statusBarTopInsetPx = currentStatusBarInsetTop,
+                isImmersive = true
+            )
+            ViewCompat.requestApplyInsets(rootContainer)
         }
 
         checkEnvironmentSecurityNow()
@@ -1858,7 +1929,7 @@ class MainActivity : AppCompatActivity() {
                     examPinningController.ensurePinnedIfRequired(this, activeDialogs)
                 }
             }
-            if (examPinningController.isPinned) {
+            if (shouldUseExamImmersiveFullscreen() && !isOpeningNetworkSettings) {
                 examPinningController.enableImmersiveMode(window)
             }
             return
@@ -2436,6 +2507,8 @@ class MainActivity : AppCompatActivity() {
         private const val VERIFIED_POPUP_DURATION_MS = 3000L
         private const val NETWORK_SPEED_INTERVAL_MS = 1000L
         private const val PULL_REFRESH_TIMEOUT_MS = 8000L
+        private const val IMMERSIVE_REAPPLY_SHORT_DELAY_MS = 150L
+        private const val IMMERSIVE_REAPPLY_SETTLE_DELAY_MS = 450L
 
         val ANTI_CACHE_HEADERS: Map<String, String> = mapOf(
             "Cache-Control" to "no-cache, no-store, must-revalidate",

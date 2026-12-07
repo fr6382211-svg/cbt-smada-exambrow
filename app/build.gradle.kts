@@ -32,11 +32,11 @@ val resolvedVersionCode = (project.findProperty("examVersionCode") as? String)
     ?.trim()
     ?.toIntOrNull()
     ?.coerceAtLeast(1)
-    ?: 1
+    ?: 2
 val resolvedVersionName = (project.findProperty("examVersionName") as? String)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "1.0"
+    ?: "1.1"
 
 android {
     namespace = "com.example.exambrow"

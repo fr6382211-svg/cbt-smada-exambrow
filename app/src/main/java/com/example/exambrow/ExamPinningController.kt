@@ -121,16 +121,28 @@ class ExamPinningController {
         startOsLockTaskSafe(activity)
     }
 
-    fun enterUnpinnedMode(activity: Activity, activeDialogs: Collection<Dialog> = emptyList()) {
+    fun enterUnpinnedMode(
+        activity: Activity,
+        activeDialogs: Collection<Dialog> = emptyList(),
+        keepImmersive: Boolean = false
+    ) {
         mode = Mode.UNPINNED
         stopOsLockTaskSafe(activity)
         applySecureFlagToAll(activity.window, activeDialogs, secure = false)
-        disableImmersiveMode(activity.window)
+        if (keepImmersive) {
+            enableImmersiveMode(activity.window)
+        } else {
+            disableImmersiveMode(activity.window)
+        }
     }
 
-    fun toggleMode(activity: Activity, activeDialogs: Collection<Dialog> = emptyList()): Mode {
+    fun toggleMode(
+        activity: Activity,
+        activeDialogs: Collection<Dialog> = emptyList(),
+        keepImmersiveWhenUnpinned: Boolean = false
+    ): Mode {
         if (isPinned) {
-            enterUnpinnedMode(activity, activeDialogs)
+            enterUnpinnedMode(activity, activeDialogs, keepImmersive = keepImmersiveWhenUnpinned)
         } else {
             enterPinnedMode(activity, activeDialogs)
         }

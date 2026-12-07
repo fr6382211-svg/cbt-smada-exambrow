@@ -15,8 +15,10 @@ class HeaderControlHelperTest {
     }
 
     @Test
-    fun `webView top padding is zero when PINNED and matches status bar inset when UNPINNED`() {
+    fun `webView top padding is zero when PINNED or immersive and matches status bar inset otherwise`() {
         assertEquals(0, HeaderControlHelper.computeWebViewTopPadding(isPinned = true, isHeaderVisible = true, statusBarTopInsetPx = 84))
+        assertEquals(0, HeaderControlHelper.computeWebViewTopPadding(isPinned = false, isHeaderVisible = true, statusBarTopInsetPx = 84, isImmersive = true))
+        assertEquals(0, HeaderControlHelper.computeWebViewTopPadding(isPinned = false, isHeaderVisible = false, statusBarTopInsetPx = 84, isImmersive = true))
         assertEquals(84, HeaderControlHelper.computeWebViewTopPadding(isPinned = false, isHeaderVisible = true, statusBarTopInsetPx = 84))
         assertEquals(84, HeaderControlHelper.computeWebViewTopPadding(isPinned = false, isHeaderVisible = false, statusBarTopInsetPx = 84))
         assertEquals(0, HeaderControlHelper.computeWebViewTopPadding(isPinned = false, isHeaderVisible = false, statusBarTopInsetPx = -10))
