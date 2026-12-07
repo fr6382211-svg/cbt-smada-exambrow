@@ -41,6 +41,7 @@
   const intervalPresetButtons = document.querySelectorAll(".interval-preset");
   const inputTokenNote = document.getElementById("inputTokenNote");
   const chkAutoRotate = document.getElementById("chkAutoRotate");
+  const chkRotateOnUse = document.getElementById("chkRotateOnUse");
   const btnSaveToken = document.getElementById("btnSaveToken");
   const btnForceRotateNow = document.getElementById("btnForceRotateNow");
   const btnGenerateToken = document.getElementById("btnGenerateToken");
@@ -119,7 +120,16 @@
   let sessionRefreshTimer = null;
   let lastSessionRefreshedAt = null;
 
-  let currentTokenState = { token: "", active: false, autoRotate: true, intervalSeconds: 10 };
+  let currentTokenState = {
+    token: "",
+    active: false,
+    autoRotate: true,
+    rotateOnUse: true,
+    lastRotatedReason: "init",
+    intervalSeconds: 10
+  };
+  let isLoadingToken = false;
+  let hasSyncedTokenForm = false;
   let adminRemainingSec = 10;
   let adminPreviewTimer = null;
   let adminCountdownTimer = null;
@@ -241,6 +251,7 @@
       clearInterval(adminCountdownTimer);
       adminCountdownTimer = null;
     }
+    hasSyncedTokenForm = false;
   }
 
   function scheduleSessionRefresh() {
@@ -825,7 +836,8 @@
     adminTokenCountdown.classList.toggle("is-ending", adminRemainingSec <= threshold);
 
     if (kpiTokenSub) {
-      kpiTokenSub.textContent = `Auto ${currentTokenState.intervalSeconds}s • ganti ${label}`;
+      const useTag = currentTokenState.rotateOnUse ? " • 1x pakai" : "";
+      kpiTokenSub.textContent = `Auto ${currentTokenState.intervalSeconds}s • ganti ${label}${useTag}`;
     }
   }
 
@@ -847,18 +859,33 @@
       adminPreviewTimer = null;
     }
     if (!currentSession || !currentSession.access_token) return;
-    if (!currentTokenState.active || !currentTokenState.autoRotate) return;
+    if (!currentTokenState.active) return;
+    if (!currentTokenState.autoRotate && !currentTokenState.rotateOnUse) return;
 
     const secs = Math.max(1, Number(secondsUntilNext || currentTokenState.intervalSeconds || 10));
     adminRemainingSec = secs;
     updateAdminCountdownBadge();
 
+    let delayMs;
+    if (currentTokenState.autoRotate) {
+      const timerMs = Math.max(1200, secs * 1000 + 200);
+      delayMs = currentTokenState.rotateOnUse ? Math.min(timerMs, 4000) : timerMs;
+    } else {
+      delayMs = 4000;
+    }
+
     adminPreviewTimer = setTimeout(() => {
-      loadCurrentToken(false);
-    }, Math.max(1500, secs * 1000 + 200));
+      if (document.visibilityState === "hidden") {
+        scheduleAdminTokenRefresh(currentTokenState.autoRotate ? adminRemainingSec : 4);
+        return;
+      }
+      loadCurrentToken(false, false);
+    }, delayMs);
   }
 
-  async function loadCurrentToken(forceRotate = false) {
+  async function loadCurrentToken(forceRotate = false, forceSyncForm = false) {
+    if (isLoadingToken && !forceRotate && !forceSyncForm) return false;
+    isLoadingToken = true;
     try {
       const res = await apiFetch("/rest/v1/rpc/get_active_app_token", {
         method: "POST",
@@ -869,46 +896,89 @@
         return false;
       }
       const data = await res.json();
+      const prevState = currentTokenState;
       const intervalSec = Math.max(3, Number(data.rotation_interval_seconds || 10));
+      const nextRotateOnUse = data.rotate_on_use !== undefined ? Boolean(data.rotate_on_use) : true;
+      const nextReason = String(data.last_rotated_reason || "init");
       currentTokenState = {
         token: data.token || "",
         active: Boolean(data.active),
         autoRotate: data.auto_rotate !== false,
+        rotateOnUse: nextRotateOnUse,
+        lastRotatedReason: nextReason,
         intervalSeconds: intervalSec
       };
       adminRemainingSec = Math.max(1, Number(data.seconds_until_next_rotation || intervalSec));
-      renderCurrentToken(data);
+      const flagsChangedOnServer = !hasSyncedTokenForm
+        || prevState.autoRotate !== currentTokenState.autoRotate
+        || prevState.rotateOnUse !== currentTokenState.rotateOnUse
+        || prevState.intervalSeconds !== currentTokenState.intervalSeconds;
+      renderCurrentToken(data, Boolean(forceSyncForm || flagsChangedOnServer));
+      hasSyncedTokenForm = true;
       scheduleAdminTokenRefresh(adminRemainingSec);
+
+      if (
+        prevState.token
+        && currentTokenState.token
+        && prevState.token !== currentTokenState.token
+        && nextReason === "used"
+        && !isLoadingDevices
+        && !isBulkBusy
+        && selectedDeviceIds.size === 0
+      ) {
+        loadDevices(false);
+      }
       return true;
     } catch (_) {
       return false;
+    } finally {
+      isLoadingToken = false;
     }
   }
 
-  function renderCurrentToken(data) {
+  function renderCurrentToken(data, syncFormControls = true) {
     const intervalSec = Math.max(3, Number((data && data.rotation_interval_seconds) || 10));
+    const isAuto = data && data.auto_rotate !== false;
+    const isRotateOnUse = data && data.rotate_on_use !== undefined ? Boolean(data.rotate_on_use) : true;
+    const rotatedReason = String((data && data.last_rotated_reason) || "");
+
     if (data && data.active && data.token) {
       adminTokenPreview.className = "token-box-admin";
       adminTokenPreview.textContent = data.token;
       adminTokenStatusBadge.className = "badge badge-active";
-      adminTokenStatusBadge.textContent = data.auto_rotate === false
-        ? "AKTIF (TETAP)"
-        : `AKTIF (AUTO ${intervalSec}s)`;
+      if (isAuto && isRotateOnUse) {
+        adminTokenStatusBadge.textContent = `AKTIF (AUTO ${intervalSec}s • 1x PAKAI)`;
+      } else if (!isAuto && isRotateOnUse) {
+        adminTokenStatusBadge.textContent = "AKTIF (1x PAKAI)";
+      } else if (isAuto) {
+        adminTokenStatusBadge.textContent = `AKTIF (AUTO ${intervalSec}s)`;
+      } else {
+        adminTokenStatusBadge.textContent = "AKTIF (TETAP)";
+      }
       btnTogglePause.textContent = "Jeda / Nonaktifkan Verifikasi";
       btnTogglePause.className = "btn btn-soft-danger btn-push-end";
-      chkAutoRotate.checked = data.auto_rotate !== false;
+
+      if (syncFormControls) {
+        chkAutoRotate.checked = isAuto;
+        if (chkRotateOnUse) chkRotateOnUse.checked = isRotateOnUse;
+      }
 
       if (kpiTokenValue) {
         kpiTokenValue.textContent = data.token;
         kpiTokenValue.style.color = "";
       }
       if (kpiTokenSub) {
-        kpiTokenSub.textContent = data.auto_rotate === false
-          ? "Mode token tetap"
-          : `Auto ${intervalSec}s • ganti ${formatDurationShort(adminRemainingSec)}`;
+        if (isAuto) {
+          const useTag = isRotateOnUse ? " • 1x pakai" : "";
+          kpiTokenSub.textContent = `Auto ${intervalSec}s • ganti ${formatDurationShort(adminRemainingSec)}${useTag}`;
+        } else {
+          kpiTokenSub.textContent = isRotateOnUse
+            ? "Ganti otomatis setelah dipakai"
+            : "Mode token tetap";
+        }
       }
 
-      if (document.activeElement !== inputIntervalSeconds) {
+      if (syncFormControls && document.activeElement !== inputIntervalSeconds) {
         inputIntervalSeconds.value = String(intervalSec);
         highlightActivePreset(intervalSec);
       }
@@ -929,9 +999,12 @@
       }
       if (kpiTokenSub) kpiTokenSub.textContent = "Verifikasi perangkat baru dijeda";
     }
-    adminTokenUpdated.textContent = data && data.updated_at
+    const baseUpdated = data && data.updated_at
       ? `Diperbarui: ${new Date(data.updated_at).toLocaleString("id-ID")}`
       : "";
+    adminTokenUpdated.textContent = (baseUpdated && rotatedReason === "used")
+      ? `${baseUpdated} • Otomatis berubah setelah dipakai`
+      : baseUpdated;
     updateAdminCountdownBadge();
   }
 
@@ -1828,6 +1901,7 @@
     const code = inputNewToken.value.trim().toUpperCase();
     if (!code) return;
     const autoRotate = Boolean(chkAutoRotate.checked);
+    const rotateOnUse = Boolean(chkRotateOnUse ? chkRotateOnUse.checked : true);
     const intervalSec = readCustomIntervalSeconds();
     inputIntervalSeconds.value = String(intervalSec);
     highlightActivePreset(intervalSec);
@@ -1841,20 +1915,28 @@
           p_is_active: true,
           p_note: inputTokenNote.value.trim(),
           p_auto_rotate: autoRotate,
-          p_rotation_interval_seconds: intervalSec
+          p_rotation_interval_seconds: intervalSec,
+          p_rotate_on_use: rotateOnUse
         })
       });
       if (!res.ok) {
-        showAlert("Gagal menyimpan token ke Supabase.", "error");
+        const errPayload = await res.json().catch(() => ({}));
+        if (res.status === 404 || errPayload.code === "PGRST202") {
+          showAlert("Fungsi Supabase belum diperbarui. Jalankan ulang supabase/schema.sql di SQL Editor Supabase terlebih dahulu.", "error");
+        } else {
+          showAlert("Gagal menyimpan token ke Supabase.", "error");
+        }
         return;
       }
-      showAlert(
-        autoRotate
-          ? `Token "${code}" aktif dengan auto-rotasi random tiap ${intervalSec} detik.`
-          : `Token tetap "${code}" berhasil diaktifkan.`,
-        "success"
-      );
-      await loadCurrentToken(false);
+      const modeDesc = autoRotate
+        ? (rotateOnUse
+          ? `auto-rotasi tiap ${intervalSec} detik & langsung ganti setelah dipakai`
+          : `auto-rotasi random tiap ${intervalSec} detik`)
+        : (rotateOnUse
+          ? "langsung ganti otomatis setelah dipakai (1x pakai)"
+          : "token tetap");
+      showAlert(`Token "${code}" aktif (${modeDesc}).`, "success");
+      await loadCurrentToken(false, true);
     } catch (_) {
       // handled
     } finally {
@@ -1879,6 +1961,7 @@
 
     const targetCode = (inputNewToken.value.trim() || currentTokenState.token || "VHW4F").toUpperCase();
     const intervalSec = readCustomIntervalSeconds();
+    const rotateOnUse = Boolean(chkRotateOnUse ? chkRotateOnUse.checked : true);
     btnTogglePause.disabled = true;
     try {
       const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
@@ -1888,18 +1971,24 @@
           p_is_active: targetActive,
           p_note: inputTokenNote.value.trim(),
           p_auto_rotate: Boolean(chkAutoRotate.checked),
-          p_rotation_interval_seconds: intervalSec
+          p_rotation_interval_seconds: intervalSec,
+          p_rotate_on_use: rotateOnUse
         })
       });
       if (!res.ok) {
-        showAlert("Gagal mengubah status aktif token.", "error");
+        const errPayload = await res.json().catch(() => ({}));
+        if (res.status === 404 || errPayload.code === "PGRST202") {
+          showAlert("Fungsi Supabase belum diperbarui. Jalankan ulang supabase/schema.sql di SQL Editor Supabase terlebih dahulu.", "error");
+        } else {
+          showAlert("Gagal mengubah status aktif token.", "error");
+        }
         return;
       }
       showAlert(
         targetActive ? `Token "${targetCode}" kembali AKTIF.` : "Verifikasi perangkat baru telah DIJEDA.",
         "success"
       );
-      await loadCurrentToken(false);
+      await loadCurrentToken(false, true);
     } catch (_) {
       // handled
     } finally {

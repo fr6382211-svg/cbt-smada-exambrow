@@ -41,11 +41,15 @@
     sourceText: "Unduh langsung dari server • Tersedia 24 jam"
   };
 
+  const USED_TOKEN_POLL_INTERVAL_SEC = 3;
+
   let activeIntervalSec = defaultIntervalSec;
   let remainingSec = defaultIntervalSec;
   let isFetching = false;
   let isAutoRotateEnabled = true;
+  let isRotateOnUseEnabled = true;
   let currentActiveToken = "";
+  let pollTickCounter = 0;
   let copyResetTimer = null;
   let copyApkResetTimer = null;
 
@@ -361,11 +365,14 @@
       }
 
       const data = await res.json();
+      pollTickCounter = 0;
       if (data && data.active && data.token) {
         const nextToken = String(data.token).trim().toUpperCase();
         const tokenChanged = nextToken !== currentActiveToken;
         currentActiveToken = nextToken;
         isAutoRotateEnabled = data.auto_rotate !== false;
+        isRotateOnUseEnabled = data.rotate_on_use !== undefined ? Boolean(data.rotate_on_use) : true;
+        const rotatedReason = String(data.last_rotated_reason || "");
 
         tokenBox.className = "token-box";
         tokenBox.textContent = nextToken;
@@ -377,24 +384,36 @@
         const serverRemaining = Number(data.seconds_until_next_rotation || activeIntervalSec);
         remainingSec = Math.max(1, Math.min(activeIntervalSec, serverRemaining));
 
-        if (!isAutoRotateEnabled) {
+        if (!isAutoRotateEnabled && isRotateOnUseEnabled) {
+          setStatusPill("", "Sekali Pakai Aktif");
+          monitorSubtitle.textContent = "Token langsung berganti acak otomatis setiap kali ada perangkat yang memakainya.";
+        } else if (!isAutoRotateEnabled) {
           setStatusPill("", "Token Tetap Aktif");
           monitorSubtitle.textContent = "Menampilkan token verifikasi awal CBT aktif (mode token tetap).";
+        } else if (isRotateOnUseEnabled) {
+          setStatusPill("", "Verifikasi Aktif");
+          monitorSubtitle.textContent = `Token berganti otomatis setiap ${activeIntervalSec} detik atau langsung berubah setelah dipakai.`;
         } else {
           setStatusPill("", "Verifikasi Aktif");
           monitorSubtitle.textContent = `Token berganti acak otomatis setiap ${activeIntervalSec} detik untuk keamanan aktivasi.`;
         }
 
         const modeText = !isAutoRotateEnabled
-          ? "Token tetap (auto-rotasi nonaktif)"
-          : `Auto-rotasi random tiap ${activeIntervalSec}s`;
+          ? (isRotateOnUseEnabled ? "Ganti otomatis setelah dipakai (1x pakai)" : "Token tetap (auto-rotasi nonaktif)")
+          : (isRotateOnUseEnabled ? `Auto-rotasi ${activeIntervalSec}s • 1x pakai` : `Auto-rotasi random tiap ${activeIntervalSec}s`);
 
-        statusNote.textContent = data.updated_at
-          ? `${modeText} • Diperbarui: ${formatLocalTime(data.updated_at)}`
-          : modeText;
+        const updatedLabel = data.updated_at ? formatLocalTime(data.updated_at) : "";
+        if (rotatedReason === "used" && updatedLabel) {
+          statusNote.textContent = `${modeText} • Berubah setelah dipakai (${updatedLabel})`;
+        } else if (updatedLabel) {
+          statusNote.textContent = `${modeText} • Diperbarui: ${updatedLabel}`;
+        } else {
+          statusNote.textContent = modeText;
+        }
       } else {
         currentActiveToken = "";
         isAutoRotateEnabled = false;
+        isRotateOnUseEnabled = false;
         tokenBox.className = "token-box is-paused";
         tokenBox.textContent = "NONAKTIF";
         if (tokenVault) tokenVault.className = "token-vault is-paused";
@@ -405,7 +424,9 @@
         statusNote.textContent = "Hubungi admin jika perlu mengaktifkan perangkat baru.";
       }
 
-      refreshLabel.textContent = `Auto-refresh aktif (${remainingSec}s)`;
+      refreshLabel.textContent = (!isAutoRotateEnabled && isRotateOnUseEnabled && currentActiveToken)
+        ? `Sinkron pemakaian aktif (${USED_TOKEN_POLL_INTERVAL_SEC}s)`
+        : `Auto-refresh aktif (${remainingSec}s)`;
       updateCountdownBar();
     } catch (_) {
       renderError("Koneksi terputus. Mencoba lagi otomatis...");
@@ -460,10 +481,36 @@
   function tickCountdown() {
     updateClock();
     if (isFetching) return;
+
+    const isVisible = document.visibilityState === "visible";
+    if (isVisible && currentActiveToken && isRotateOnUseEnabled) {
+      pollTickCounter += 1;
+    }
+
+    if (!isAutoRotateEnabled && currentActiveToken && isRotateOnUseEnabled) {
+      const nextSyncIn = Math.max(1, USED_TOKEN_POLL_INTERVAL_SEC - pollTickCounter);
+      if (isVisible && pollTickCounter >= USED_TOKEN_POLL_INTERVAL_SEC) {
+        pollTickCounter = 0;
+        refreshLabel.textContent = `Sinkron pemakaian aktif (${USED_TOKEN_POLL_INTERVAL_SEC}s)`;
+        updateCountdownBar();
+        fetchActiveToken(false);
+      } else {
+        refreshLabel.textContent = `Sinkron pemakaian aktif (${nextSyncIn}s)`;
+        updateCountdownBar();
+      }
+      return;
+    }
+
     remainingSec -= 1;
     if (remainingSec <= 0) {
       remainingSec = activeIntervalSec;
+      pollTickCounter = 0;
       refreshLabel.textContent = `Auto-refresh aktif (${activeIntervalSec}s)`;
+      updateCountdownBar();
+      fetchActiveToken(false);
+    } else if (isVisible && currentActiveToken && isRotateOnUseEnabled && pollTickCounter >= USED_TOKEN_POLL_INTERVAL_SEC && remainingSec > 1) {
+      pollTickCounter = 0;
+      refreshLabel.textContent = `Auto-refresh aktif (${remainingSec}s)`;
       updateCountdownBar();
       fetchActiveToken(false);
     } else {
@@ -474,6 +521,13 @@
 
   btnRefreshManual.addEventListener("click", () => {
     fetchActiveToken(true);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !isFetching) {
+      pollTickCounter = 0;
+      fetchActiveToken(false);
+    }
   });
 
   if (btnCopyToken) {

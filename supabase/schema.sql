@@ -10,9 +10,11 @@ CREATE TABLE IF NOT EXISTS public.app_activation_tokens (
     token_code TEXT NOT NULL UNIQUE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     auto_rotate BOOLEAN NOT NULL DEFAULT TRUE,
+    rotate_on_use BOOLEAN NOT NULL DEFAULT TRUE,
     rotation_interval_seconds INTEGER NOT NULL DEFAULT 10,
     previous_token_code TEXT,
     previous_token_valid_until TIMESTAMPTZ,
+    last_rotated_reason TEXT NOT NULL DEFAULT 'init',
     note TEXT DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -22,11 +24,15 @@ CREATE TABLE IF NOT EXISTS public.app_activation_tokens (
 ALTER TABLE public.app_activation_tokens
     ADD COLUMN IF NOT EXISTS auto_rotate BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE public.app_activation_tokens
+    ADD COLUMN IF NOT EXISTS rotate_on_use BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.app_activation_tokens
     ADD COLUMN IF NOT EXISTS rotation_interval_seconds INTEGER NOT NULL DEFAULT 10;
 ALTER TABLE public.app_activation_tokens
     ADD COLUMN IF NOT EXISTS previous_token_code TEXT;
 ALTER TABLE public.app_activation_tokens
     ADD COLUMN IF NOT EXISTS previous_token_valid_until TIMESTAMPTZ;
+ALTER TABLE public.app_activation_tokens
+    ADD COLUMN IF NOT EXISTS last_rotated_reason TEXT NOT NULL DEFAULT 'init';
 
 -- 2. Tabel perangkat yang sudah terverifikasi (1 kali seumur hidup per device_id)
 CREATE TABLE IF NOT EXISTS public.app_device_activations (
@@ -99,6 +105,7 @@ DROP FUNCTION IF EXISTS public.get_active_app_token();
 DROP FUNCTION IF EXISTS public.get_active_app_token(BOOLEAN);
 DROP FUNCTION IF EXISTS public.admin_set_active_token(TEXT, BOOLEAN, TEXT);
 DROP FUNCTION IF EXISTS public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER);
+DROP FUNCTION IF EXISTS public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER, BOOLEAN);
 
 -- 5. RPC Publik: Ambil token aktif (otomatis rotasi random sesuai interval jika auto_rotate=TRUE;
 --    p_force_rotate=TRUE hanya dihormati untuk admin authenticated agar anon tidak bisa acak paksa)
@@ -122,7 +129,7 @@ BEGIN
     -- Kunci transaksi singkat agar 2 browser yang refresh bersamaan tidak menghasilkan token ganda
     PERFORM pg_advisory_xact_lock(902102026);
 
-    SELECT id, token_code, is_active, auto_rotate, rotation_interval_seconds, updated_at
+    SELECT id, token_code, is_active, auto_rotate, rotate_on_use, rotation_interval_seconds, last_rotated_reason, updated_at
     INTO v_row
     FROM public.app_activation_tokens
     WHERE is_active = TRUE
@@ -134,8 +141,10 @@ BEGIN
             'active', FALSE,
             'token', NULL,
             'auto_rotate', FALSE,
+            'rotate_on_use', FALSE,
             'rotation_interval_seconds', 10,
             'seconds_until_next_rotation', 0,
+            'last_rotated_reason', NULL,
             'updated_at', NULL
         );
     END IF;
@@ -161,10 +170,12 @@ BEGIN
                 ELSE v_now + MAKE_INTERVAL(secs => LEAST(v_interval_sec, 15))
             END,
             token_code = v_new_token,
+            last_rotated_reason = CASE WHEN v_force_rotate THEN 'manual' ELSE 'timer' END,
             updated_at = v_now
         WHERE id = v_row.id;
 
         v_row.token_code := v_new_token;
+        v_row.last_rotated_reason := CASE WHEN v_force_rotate THEN 'manual' ELSE 'timer' END;
         v_row.updated_at := v_now;
         v_remaining := v_interval_sec;
     ELSE
@@ -175,14 +186,17 @@ BEGIN
         'active', TRUE,
         'token', v_row.token_code,
         'auto_rotate', v_row.auto_rotate,
+        'rotate_on_use', COALESCE(v_row.rotate_on_use, TRUE),
         'rotation_interval_seconds', v_interval_sec,
         'seconds_until_next_rotation', v_remaining,
+        'last_rotated_reason', COALESCE(v_row.last_rotated_reason, 'init'),
         'updated_at', v_row.updated_at
     );
 END;
 $$;
 
 -- 6. RPC Publik: Verifikasi kode aktivasi awal dari aplikasi Android (1x per perangkat baru)
+--    Jika rotate_on_use = TRUE (default), token langsung diganti acak secara atomik begitu dipakai.
 CREATE OR REPLACE FUNCTION public.verify_device_activation(
     p_token TEXT,
     p_device_id TEXT,
@@ -203,6 +217,8 @@ DECLARE
     v_existing_device RECORD;
     v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
     v_matched_token TEXT;
+    v_new_token TEXT;
+    v_token_rotated BOOLEAN := FALSE;
 BEGIN
     IF v_clean_device = '' THEN
         RETURN jsonb_build_object(
@@ -212,7 +228,10 @@ BEGIN
         );
     END IF;
 
-    SELECT device_id, is_revoked, activated_at
+    -- Kunci transaksi agar 2 perangkat yang mengirim token sama bersamaan tidak bisa lolos keduanya
+    PERFORM pg_advisory_xact_lock(902102026);
+
+    SELECT device_id, is_revoked, activated_token, activated_at, last_verified_at
     INTO v_existing_device
     FROM public.app_device_activations
     WHERE device_id = v_clean_device;
@@ -233,10 +252,25 @@ BEGIN
         );
     END IF;
 
+    -- Idempoten singkat (60 detik) jika perangkat yang SAMA mengulang request karena timeout jaringan
+    IF FOUND
+        AND NOT v_existing_device.is_revoked
+        AND UPPER(BTRIM(COALESCE(v_existing_device.activated_token, ''))) = v_clean_token
+        AND v_existing_device.last_verified_at >= v_now - INTERVAL '60 seconds' THEN
+        RETURN jsonb_build_object(
+            'valid', TRUE,
+            'status', 'activated',
+            'device_id', v_clean_device,
+            'activated_at', v_existing_device.activated_at,
+            'token_rotated', FALSE,
+            'message', 'Perangkat berhasil diverifikasi permanen.'
+        );
+    END IF;
+
     -- Pastikan auto-rotasi terbaru sudah dievaluasi sebelum pencocokan
     PERFORM public.get_active_app_token(FALSE);
 
-    SELECT token_code, previous_token_code, previous_token_valid_until
+    SELECT id, token_code, rotate_on_use, previous_token_code, previous_token_valid_until
     INTO v_active_token
     FROM public.app_activation_tokens
     WHERE is_active = TRUE
@@ -257,13 +291,13 @@ BEGIN
         AND v_active_token.previous_token_valid_until IS NOT NULL
         AND v_now <= v_active_token.previous_token_valid_until
         AND UPPER(BTRIM(v_active_token.previous_token_code)) = v_clean_token THEN
-        -- Jeda toleransi 10 detik ketika siswa sedang mengetik tepat saat token berganti otomatis
+        -- Jeda toleransi singkat untuk token hasil rotasi timer yang BELUM dipakai siapapun
         v_matched_token := v_active_token.previous_token_code;
     ELSE
         RETURN jsonb_build_object(
             'valid', FALSE,
             'status', 'invalid_token',
-            'message', 'Kode verifikasi salah atau sudah kedaluwarsa. Lihat token terbaru di layar monitor.'
+            'message', 'Kode verifikasi salah, sudah dipakai, atau kedaluwarsa. Lihat token terbaru di layar monitor.'
         );
     END IF;
 
@@ -292,23 +326,49 @@ BEGIN
         activated_token = EXCLUDED.activated_token,
         last_verified_at = v_now;
 
+    -- Langsung ganti token secara otomatis setelah dipakai (tanpa grace period agar 1 token = 1 perangkat)
+    IF COALESCE(v_active_token.rotate_on_use, TRUE) THEN
+        LOOP
+            v_new_token := public.generate_random_cbt_token(5);
+            EXIT WHEN v_new_token <> v_active_token.token_code
+                AND (v_active_token.previous_token_code IS NULL OR v_new_token <> v_active_token.previous_token_code)
+                AND NOT EXISTS (
+                    SELECT 1 FROM public.app_activation_tokens t
+                    WHERE t.token_code = v_new_token AND t.id <> v_active_token.id
+                );
+        END LOOP;
+
+        UPDATE public.app_activation_tokens
+        SET
+            token_code = v_new_token,
+            previous_token_code = NULL,
+            previous_token_valid_until = NULL,
+            last_rotated_reason = 'used',
+            updated_at = v_now
+        WHERE id = v_active_token.id;
+
+        v_token_rotated := TRUE;
+    END IF;
+
     RETURN jsonb_build_object(
         'valid', TRUE,
         'status', 'activated',
         'device_id', v_clean_device,
         'activated_at', v_now,
+        'token_rotated', v_token_rotated,
         'message', 'Perangkat berhasil diverifikasi permanen.'
     );
 END;
 $$;
 
--- 7. RPC Admin (hanya user authenticated): Atur token, aktif/jeda, dan mode auto-rotasi 10s
+-- 7. RPC Admin (hanya user authenticated): Atur token, aktif/jeda, auto-rotasi timer, dan rotasi setelah dipakai
 CREATE OR REPLACE FUNCTION public.admin_set_active_token(
     p_new_token TEXT,
     p_is_active BOOLEAN DEFAULT TRUE,
     p_note TEXT DEFAULT '',
     p_auto_rotate BOOLEAN DEFAULT TRUE,
-    p_rotation_interval_seconds INTEGER DEFAULT 10
+    p_rotation_interval_seconds INTEGER DEFAULT 10,
+    p_rotate_on_use BOOLEAN DEFAULT TRUE
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -318,12 +378,15 @@ AS $$
 DECLARE
     v_clean_token TEXT := UPPER(BTRIM(COALESCE(p_new_token, '')));
     v_interval INTEGER := LEAST(86400, GREATEST(3, COALESCE(p_rotation_interval_seconds, 10)));
+    v_rotate_on_use BOOLEAN := COALESCE(p_rotate_on_use, TRUE);
     v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
     v_result RECORD;
 BEGIN
     IF auth.role() <> 'authenticated' THEN
         RAISE EXCEPTION 'Unauthorized: admin login required';
     END IF;
+
+    PERFORM pg_advisory_xact_lock(902102026);
 
     IF v_clean_token = '' THEN
         v_clean_token := public.generate_random_cbt_token(5);
@@ -340,9 +403,11 @@ BEGIN
         token_code,
         is_active,
         auto_rotate,
+        rotate_on_use,
         rotation_interval_seconds,
         previous_token_code,
         previous_token_valid_until,
+        last_rotated_reason,
         note,
         updated_at
     )
@@ -350,21 +415,25 @@ BEGIN
         v_clean_token,
         p_is_active,
         p_auto_rotate,
+        v_rotate_on_use,
         v_interval,
         NULL,
         NULL,
+        'manual',
         COALESCE(p_note, ''),
         v_now
     )
     ON CONFLICT (token_code) DO UPDATE
     SET is_active = EXCLUDED.is_active,
         auto_rotate = EXCLUDED.auto_rotate,
+        rotate_on_use = EXCLUDED.rotate_on_use,
         rotation_interval_seconds = EXCLUDED.rotation_interval_seconds,
         previous_token_code = NULL,
         previous_token_valid_until = NULL,
+        last_rotated_reason = 'manual',
         note = EXCLUDED.note,
         updated_at = v_now
-    RETURNING id, token_code, is_active, auto_rotate, rotation_interval_seconds, note, updated_at
+    RETURNING id, token_code, is_active, auto_rotate, rotate_on_use, rotation_interval_seconds, last_rotated_reason, note, updated_at
     INTO v_result;
 
     RETURN jsonb_build_object(
@@ -372,7 +441,9 @@ BEGIN
         'token', v_result.token_code,
         'is_active', v_result.is_active,
         'auto_rotate', v_result.auto_rotate,
+        'rotate_on_use', v_result.rotate_on_use,
         'rotation_interval_seconds', v_result.rotation_interval_seconds,
+        'last_rotated_reason', v_result.last_rotated_reason,
         'note', v_result.note,
         'updated_at', v_result.updated_at
     );
@@ -453,15 +524,14 @@ GRANT EXECUTE ON FUNCTION public.verify_device_activation(TEXT, TEXT, TEXT, TEXT
 REVOKE ALL ON FUNCTION public.check_device_status(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_device_status(TEXT) TO anon, authenticated;
 
-REVOKE ALL ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER) TO authenticated;
+REVOKE ALL ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER, BOOLEAN) TO authenticated;
 
--- 9. Data awal token default dengan auto_rotate = TRUE setiap 10 detik
-INSERT INTO public.app_activation_tokens (token_code, is_active, auto_rotate, rotation_interval_seconds, note)
-VALUES ('VHW4F', TRUE, TRUE, 10, 'Token auto-rotasi random 10 detik')
-ON CONFLICT (token_code) DO UPDATE
-SET auto_rotate = TRUE,
-    rotation_interval_seconds = 10;
+-- 9. Data awal token default (hanya disisipkan jika tabel masih kosong agar migrasi ulang aman)
+INSERT INTO public.app_activation_tokens (token_code, is_active, auto_rotate, rotate_on_use, rotation_interval_seconds, last_rotated_reason, note)
+SELECT 'VHW4F', TRUE, TRUE, TRUE, 10, 'init', 'Token auto-rotasi random 10 detik + ganti setelah dipakai'
+WHERE NOT EXISTS (SELECT 1 FROM public.app_activation_tokens)
+ON CONFLICT (token_code) DO NOTHING;
 
 -- ============================================================================
 -- 10. Remote Config & In-App Auto-Updater (Update APK tanpa uninstall +
