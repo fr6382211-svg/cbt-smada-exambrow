@@ -459,3 +459,220 @@ VALUES ('VHW4F', TRUE, TRUE, 10, 'Token auto-rotasi random 10 detik')
 ON CONFLICT (token_code) DO UPDATE
 SET auto_rotate = TRUE,
     rotation_interval_seconds = 10;
+
+-- ============================================================================
+-- 10. Remote Config & In-App Auto-Updater (Update APK tanpa uninstall +
+--     ubah URL CBT / URL token / pengumuman / maintenance tanpa update APK)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.app_remote_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    latest_version_code INTEGER NOT NULL DEFAULT 1,
+    latest_version_name TEXT NOT NULL DEFAULT '1.0',
+    min_supported_version_code INTEGER NOT NULL DEFAULT 1,
+    apk_download_url TEXT NOT NULL DEFAULT '',
+    release_notes TEXT NOT NULL DEFAULT '',
+    force_update BOOLEAN NOT NULL DEFAULT FALSE,
+    cbt_portal_url TEXT NOT NULL DEFAULT 'http://cbt1.sman2tuban.sch.id',
+    supervisor_token_url TEXT NOT NULL DEFAULT 'http://piket.sman2tuban.sch.id/cbt/cek_token.php',
+    announcement_text TEXT NOT NULL DEFAULT '',
+    maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+    maintenance_message TEXT NOT NULL DEFAULT 'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.app_remote_config ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admin authenticated full access remote config" ON public.app_remote_config;
+
+CREATE POLICY "Admin authenticated full access remote config"
+    ON public.app_remote_config
+    FOR ALL
+    TO authenticated
+    USING (TRUE)
+    WITH CHECK (TRUE);
+
+INSERT INTO public.app_remote_config (
+    id,
+    latest_version_code,
+    latest_version_name,
+    min_supported_version_code,
+    apk_download_url,
+    release_notes,
+    force_update,
+    cbt_portal_url,
+    supervisor_token_url,
+    announcement_text,
+    maintenance_mode,
+    maintenance_message
+)
+VALUES (
+    1,
+    1,
+    '1.0',
+    1,
+    '',
+    '',
+    FALSE,
+    'http://cbt1.sman2tuban.sch.id',
+    'http://piket.sman2tuban.sch.id/cbt/cek_token.php',
+    '',
+    FALSE,
+    'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.'
+)
+ON CONFLICT (id) DO NOTHING;
+
+DROP FUNCTION IF EXISTS public.get_app_remote_config();
+
+CREATE OR REPLACE FUNCTION public.get_app_remote_config()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_row RECORD;
+BEGIN
+    SELECT *
+    INTO v_row
+    FROM public.app_remote_config
+    WHERE id = 1;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object(
+            'latest_version_code', 1,
+            'latest_version_name', '1.0',
+            'min_supported_version_code', 1,
+            'apk_download_url', '',
+            'release_notes', '',
+            'force_update', FALSE,
+            'cbt_portal_url', 'http://cbt1.sman2tuban.sch.id',
+            'supervisor_token_url', 'http://piket.sman2tuban.sch.id/cbt/cek_token.php',
+            'announcement_text', '',
+            'maintenance_mode', FALSE,
+            'maintenance_message', 'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.',
+            'updated_at', NOW()
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'latest_version_code', v_row.latest_version_code,
+        'latest_version_name', v_row.latest_version_name,
+        'min_supported_version_code', v_row.min_supported_version_code,
+        'apk_download_url', COALESCE(v_row.apk_download_url, ''),
+        'release_notes', COALESCE(v_row.release_notes, ''),
+        'force_update', COALESCE(v_row.force_update, FALSE),
+        'cbt_portal_url', COALESCE(NULLIF(BTRIM(v_row.cbt_portal_url), ''), 'http://cbt1.sman2tuban.sch.id'),
+        'supervisor_token_url', COALESCE(NULLIF(BTRIM(v_row.supervisor_token_url), ''), 'http://piket.sman2tuban.sch.id/cbt/cek_token.php'),
+        'announcement_text', COALESCE(v_row.announcement_text, ''),
+        'maintenance_mode', COALESCE(v_row.maintenance_mode, FALSE),
+        'maintenance_message', COALESCE(NULLIF(BTRIM(v_row.maintenance_message), ''), 'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.'),
+        'updated_at', v_row.updated_at
+    );
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public.admin_update_app_remote_config(
+    INTEGER, TEXT, INTEGER, TEXT, TEXT, BOOLEAN, TEXT, TEXT, TEXT, BOOLEAN, TEXT
+);
+
+CREATE OR REPLACE FUNCTION public.admin_update_app_remote_config(
+    p_latest_version_code INTEGER DEFAULT 1,
+    p_latest_version_name TEXT DEFAULT '1.0',
+    p_min_supported_version_code INTEGER DEFAULT 1,
+    p_apk_download_url TEXT DEFAULT '',
+    p_release_notes TEXT DEFAULT '',
+    p_force_update BOOLEAN DEFAULT FALSE,
+    p_cbt_portal_url TEXT DEFAULT 'http://cbt1.sman2tuban.sch.id',
+    p_supervisor_token_url TEXT DEFAULT 'http://piket.sman2tuban.sch.id/cbt/cek_token.php',
+    p_announcement_text TEXT DEFAULT '',
+    p_maintenance_mode BOOLEAN DEFAULT FALSE,
+    p_maintenance_message TEXT DEFAULT 'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_latest_code INTEGER := GREATEST(1, COALESCE(p_latest_version_code, 1));
+    v_min_code INTEGER := GREATEST(1, LEAST(v_latest_code, COALESCE(p_min_supported_version_code, 1)));
+    v_latest_name TEXT := COALESCE(NULLIF(BTRIM(p_latest_version_name), ''), '1.0');
+    v_apk_url TEXT := BTRIM(COALESCE(p_apk_download_url, ''));
+    v_cbt_url TEXT := COALESCE(NULLIF(BTRIM(p_cbt_portal_url), ''), 'http://cbt1.sman2tuban.sch.id');
+    v_token_url TEXT := COALESCE(NULLIF(BTRIM(p_supervisor_token_url), ''), 'http://piket.sman2tuban.sch.id/cbt/cek_token.php');
+    v_maint_msg TEXT := COALESCE(NULLIF(BTRIM(p_maintenance_message), ''), 'Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.');
+    v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Unauthorized: login admin diperlukan.' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_apk_url <> '' AND v_apk_url !~* '^https?://' THEN
+        RAISE EXCEPTION 'URL download APK harus diawali http:// atau https://';
+    END IF;
+
+    IF v_cbt_url !~* '^https?://' THEN
+        RAISE EXCEPTION 'URL portal CBT harus diawali http:// atau https://';
+    END IF;
+
+    IF v_token_url !~* '^https?://' THEN
+        RAISE EXCEPTION 'URL server token pengawas harus diawali http:// atau https://';
+    END IF;
+
+    INSERT INTO public.app_remote_config (
+        id,
+        latest_version_code,
+        latest_version_name,
+        min_supported_version_code,
+        apk_download_url,
+        release_notes,
+        force_update,
+        cbt_portal_url,
+        supervisor_token_url,
+        announcement_text,
+        maintenance_mode,
+        maintenance_message,
+        updated_at
+    )
+    VALUES (
+        1,
+        v_latest_code,
+        v_latest_name,
+        v_min_code,
+        v_apk_url,
+        BTRIM(COALESCE(p_release_notes, '')),
+        COALESCE(p_force_update, FALSE),
+        v_cbt_url,
+        v_token_url,
+        BTRIM(COALESCE(p_announcement_text, '')),
+        COALESCE(p_maintenance_mode, FALSE),
+        v_maint_msg,
+        v_now
+    )
+    ON CONFLICT (id) DO UPDATE
+    SET latest_version_code = EXCLUDED.latest_version_code,
+        latest_version_name = EXCLUDED.latest_version_name,
+        min_supported_version_code = EXCLUDED.min_supported_version_code,
+        apk_download_url = EXCLUDED.apk_download_url,
+        release_notes = EXCLUDED.release_notes,
+        force_update = EXCLUDED.force_update,
+        cbt_portal_url = EXCLUDED.cbt_portal_url,
+        supervisor_token_url = EXCLUDED.supervisor_token_url,
+        announcement_text = EXCLUDED.announcement_text,
+        maintenance_mode = EXCLUDED.maintenance_mode,
+        maintenance_message = EXCLUDED.maintenance_message,
+        updated_at = v_now;
+
+    RETURN public.get_app_remote_config();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_app_remote_config() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_app_remote_config() TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.admin_update_app_remote_config(
+    INTEGER, TEXT, INTEGER, TEXT, TEXT, BOOLEAN, TEXT, TEXT, TEXT, BOOLEAN, TEXT
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_update_app_remote_config(
+    INTEGER, TEXT, INTEGER, TEXT, TEXT, BOOLEAN, TEXT, TEXT, TEXT, BOOLEAN, TEXT
+) TO authenticated;

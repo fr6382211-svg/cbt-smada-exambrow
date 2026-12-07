@@ -12,6 +12,7 @@ local.properties
 .idea/
 *.jks
 *.keystore
+keystore.properties
 
 # OS / Editor
 .DS_Store

@@ -101,6 +101,98 @@
       </section>
 
       <section class="admin-card">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <h2 style="margin: 0;">Update Aplikasi (In-App) &amp; Remote Config</h2>
+            <p style="margin: 4px 0 0; font-size: 12px; color: #64748b;">
+              Rilis APK baru agar siswa cukup klik <strong>Update</strong> (timpa langsung tanpa uninstall), atau ubah URL/pengumuman secara instan tanpa install APK.
+            </p>
+          </div>
+          <div style="text-align: right;">
+            <span id="remoteConfigBadge" class="badge badge-active">v1.0 (build 1)</span>
+            <div id="remoteConfigUpdated" style="margin-top: 4px; font-size: 11px; color: #64748b;"></div>
+          </div>
+        </div>
+
+        <form id="remoteConfigForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputLatestVersionCode">Version Code Terbaru (naikkan tiap rilis: 1, 2, 3...)</label>
+              <input id="inputLatestVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
+            </div>
+            <div class="form-group">
+              <label for="inputLatestVersionName">Version Name (misal: 1.0, 1.1)</label>
+              <input id="inputLatestVersionName" class="input-field" type="text" maxlength="24" value="1.0" required />
+            </div>
+            <div class="form-group">
+              <label for="inputMinVersionCode">Min. Version Code Wajib</label>
+              <input id="inputMinVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputApkDownloadUrl">URL Download APK Langsung (misal: GitHub Releases .apk)</label>
+              <input id="inputApkDownloadUrl" class="input-field" type="url"
+                     placeholder="https://github.com/.../releases/download/v1.1/ExamBrow-v1.1.apk" />
+            </div>
+            <div class="form-group">
+              <label for="inputReleaseNotes">Catatan Update (tampil di HP siswa)</label>
+              <input id="inputReleaseNotes" class="input-field" type="text"
+                     placeholder="Perbaikan tampilan &amp; fitur reconnect jaringan" />
+            </div>
+          </div>
+
+          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <input id="chkForceUpdate" type="checkbox" style="width: 16px; height: 16px;" />
+            <label for="chkForceUpdate" style="margin: 0; cursor: pointer;">
+              <strong>Wajib Update (Force Update)</strong> — kunci tombol START sampai siswa memperbarui APK
+            </label>
+          </div>
+
+          <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0;" />
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputCbtPortalUrl">URL Portal CBT (Instan tanpa update APK)</label>
+              <input id="inputCbtPortalUrl" class="input-field" type="url"
+                     value="http://cbt1.sman2tuban.sch.id" required />
+            </div>
+            <div class="form-group">
+              <label for="inputSupervisorTokenUrl">URL Server Token Pengawas</label>
+              <input id="inputSupervisorTokenUrl" class="input-field" type="url"
+                     value="http://piket.sman2tuban.sch.id/cbt/cek_token.php" required />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputAnnouncementText">Pengumuman Layar Awal (kosongkan agar tampilan polos seperti asli)</label>
+              <input id="inputAnnouncementText" class="input-field" type="text"
+                     placeholder="Kosongkan jika tidak ada pengumuman" />
+            </div>
+            <div class="form-group">
+              <label for="inputMaintenanceMessage">Pesan Mode Maintenance</label>
+              <input id="inputMaintenanceMessage" class="input-field" type="text"
+                     value="Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas." />
+            </div>
+          </div>
+
+          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <input id="chkMaintenanceMode" type="checkbox" style="width: 16px; height: 16px;" />
+            <label for="chkMaintenanceMode" style="margin: 0; cursor: pointer;">
+              Aktifkan <strong>Mode Maintenance</strong> (tunda tombol START sementara di semua HP)
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnSaveRemoteConfig" class="btn btn-primary" type="submit">Simpan Update &amp; Remote Config</button>
+            <button id="btnReloadRemoteConfig" class="btn btn-secondary" type="button">↻ Muat Ulang Config</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-card">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
           <div>
             <h2 style="margin: 0;">Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>

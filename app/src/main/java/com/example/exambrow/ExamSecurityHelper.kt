@@ -78,6 +78,27 @@ object ExamSecurityHelper {
         return false
     }
 
+    fun resolveReloadTargetUrl(
+        currentUrl: String?,
+        pageTitle: String?,
+        lastLoadedUrl: String?,
+        defaultPortalUrl: String
+    ): String {
+        val title = pageTitle?.trim().orEmpty()
+        if (title.contains("Default Site", ignoreCase = true)) {
+            return defaultPortalUrl
+        }
+        val current = currentUrl?.trim().orEmpty()
+        if (current.isNotEmpty() && !current.equals("about:blank", ignoreCase = true)) {
+            return current
+        }
+        val last = lastLoadedUrl?.trim().orEmpty()
+        if (last.isNotEmpty() && !last.equals("about:blank", ignoreCase = true)) {
+            return last
+        }
+        return defaultPortalUrl
+    }
+
     private val SUSPICIOUS_DISPLAY_NAME_KEYWORDS = listOf(
         "hdmi",
         "wireless",

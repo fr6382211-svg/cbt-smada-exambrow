@@ -4,12 +4,13 @@
     <string name="welcome_title">Selamat Datang</string>
     <string name="welcome_subtitle">CBT SMAN 2 Tuban</string>
     <string name="cd_logo_sekolah">Logo SMAN 2 Tuban</string>
-    <string name="btn_start">START</string>
-    <string name="btn_keluar">KELUAR</string>
-    <string name="btn_proses">PROSES</string>
+    <string name="btn_start">Start</string>
+    <string name="btn_keluar">Keluar</string>
+    <string name="btn_proses">Proses</string>
     <string name="cd_refresh">Refresh halaman ujian</string>
     <string name="hint_password_pengawas">Masukkan Password Pengawas</string>
-    <string name="loading_user_agent">Memuat User-Agent...</string>
+    <string name="label_device_user_agent">Device User-Agent:</string>
+    <string name="loading_user_agent">Memuat User Agent...</string>
     <string name="url_cbt_default">http://cbt1.sman2tuban.sch.id</string>
     <string name="url_cek_token_server">http://piket.sman2tuban.sch.id/cbt/cek_token.php</string>
     <string name="device_admin_description">Mode Kiosk / Lock Task untuk CBT SMAN 2 Tuban</string>
@@ -28,11 +29,11 @@
     <string name="title_koneksi_terputus">⚠️ KONEKSI TERPUTUS</string>
 
     <string name="msg_aksi_diblokir">⚠️ AKSI DIBLOKIR:\nAnda terdeteksi menekan tombol navigasi sistem atau meninggalkan ujian!</string>
-    <string name="msg_deteksi_curang">⚠️ DETEKSI CURANG:\nAplikasi melayang (Floating Apps), panel notifikasi, atau overlay sistem terdeteksi! Silakan panggil pengawas untuk membuka kembali.</string>
+    <string name="msg_deteksi_curang">⚠️ DETEKSI CURANG:\nAplikasi melayang (Floating Apps) atau menu overlay sistem terdeteksi! Silakan panggil pengawas untuk membuka kembali.</string>
     <string name="msg_interupsi_luar">⚠️ AKSI DIBLOKIR:\nSistem Exambrow mendeteksi upaya interupsi luar!</string>
     <string name="msg_multi_window_terdeteksi">⚠️ AKSI DIBLOKIR:\nMode Split-Screen atau Picture-in-Picture terdeteksi! Silakan panggil pengawas untuk membuka kembali.</string>
     <string name="msg_layar_eksternal_terdeteksi">⚠️ AKSI DIBLOKIR:\nLayar eksternal atau Screen Mirroring terdeteksi! Silakan putuskan layar tambahan dan panggil pengawas.</string>
-    <string name="msg_gagal_muat">❌ GAGAL MEMUAT HALAMAN:\nKoneksi internet terputus atau server CBT SMAN 2 Tuban sedang tidak dapat dijangkau. Panggil pengawas untuk membuka blokir dan memuat ulang.</string>
+    <string name="msg_gagal_muat">❌ GAGAL MEMUAT HALAMAN:\nKoneksi internet terputus atau server CBT SMAN 2 Tuban sedang tidak aktif. Silakan tekan tombol Reconnect untuk mencoba kembali.</string>
     <string name="msg_konfirmasi_keluar">KONFIRMASI: Diperlukan password pengawas untuk menutup aplikasi ujian.</string>
 
     <string name="mode_pinned_aktif">Mode Sematkan (PINNED) aktif</string>
@@ -63,4 +64,39 @@
     <string name="msg_device_restored">Perangkat telah dipulihkan oleh admin.</string>
     <string name="msg_device_reset_by_admin">Aktivasi perangkat direset admin. Silakan masukkan kode verifikasi baru.</string>
     <string name="msg_device_still_blocked">Perangkat masih diblokir oleh admin.</string>
+
+    <!-- Pull-to-Refresh & Halaman Reconnect + Ganti Jaringan -->
+    <string name="pull_to_refresh_hint">Tarik ke bawah untuk refresh</string>
+    <string name="pull_to_refresh_release">Lepas untuk muat ulang</string>
+    <string name="pull_to_refresh_loading">Memuat ulang halaman...</string>
+    <string name="btn_reconnect">Reconnect</string>
+    <string name="btn_switch_internet_panel">Ganti Jaringan (Wi-Fi / Paketan)</string>
+    <string name="btn_switch_wifi">Wi-Fi</string>
+    <string name="btn_switch_mobile_data">Paketan (Data)</string>
+    <string name="btn_reconnect_exit">Keluar Ujian (Pengawas)</string>
+    <string name="reconnect_subtitle">Koneksi internet atau server CBT terputus. Ganti jaringan Wi-Fi atau Paketan (Data) di bawah ini, lalu tekan Reconnect.</string>
+    <string name="reconnect_network_label_prefix">Status Jaringan Saat Ini:</string>
+    <string name="reconnect_hint_ready">Jaringan terhubung! Tekan Reconnect untuk melanjutkan.</string>
+    <string name="reconnect_hint_offline">Belum ada jaringan. Ganti ke Wi-Fi atau Paketan di bawah.</string>
+    <string name="msg_internet_still_offline">Jaringan internet masih belum aktif!</string>
+    <string name="msg_reconnect_back_locked">Gunakan tombol Reconnect atau Keluar Ujian (Pengawas).</string>
+    <string name="msg_settings_not_available">Pengaturan jaringan tidak tersedia di perangkat ini.</string>
+
+    <!-- In-App Auto-Updater & Remote Config -->
+    <string name="update_title_optional">Update Tersedia (v%1$s)</string>
+    <string name="update_title_required">Update Wajib (v%1$s)</string>
+    <string name="update_btn_now">Update Sekarang</string>
+    <string name="update_btn_later">Nanti</string>
+    <string name="update_btn_open_browser">Buka di Browser</string>
+    <string name="update_downloading_title">Mengunduh Update v%1$s</string>
+    <string name="update_downloading_wait">Menghubungkan ke server rilis...</string>
+    <string name="update_note_inplace">Aplikasi akan langsung diperbarui tanpa perlu uninstall dan tanpa verifikasi token ulang.</string>
+    <string name="update_permission_title">Izin Instalasi Update</string>
+    <string name="update_permission_message">Izinkan ExamBrow memasang pembaruan aplikasi (cukup 1 kali di Pengaturan), lalu kembali ke aplikasi untuk langsung melanjutkan update.</string>
+    <string name="update_btn_open_settings">Buka Pengaturan</string>
+    <string name="update_cancelled">Unduhan update dibatalkan.</string>
+    <string name="update_error_title">Gagal Mengunduh Update</string>
+    <string name="update_install_failed">Gagal membuka installer Android. Pastikan file APK valid dan izin aktif.</string>
+    <string name="maintenance_title">Mode Pemeliharaan</string>
+    <string name="maintenance_default_message">Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.</string>
 </resources>

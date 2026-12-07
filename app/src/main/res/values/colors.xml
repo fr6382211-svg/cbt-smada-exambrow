@@ -11,8 +11,13 @@
     <color name="cbt_green">#FF2E7D32</color>
     <color name="cbt_teal">#FF00897B</color>
     <color name="cbt_red">#FFD32F2F</color>
-    <color name="cbt_header_bg">#FFE8ECEF</color>
+    <color name="cbt_header_bg">#FFE0E0E0</color>
+    <color name="cbt_label_dark">#FF333333</color>
     <color name="cbt_text_primary">#FF1F2937</color>
     <color name="cbt_text_secondary">#FF555555</color>
     <color name="cbt_warning">#FFE65100</color>
+    <color name="cbt_reconnect_bg">#FFE3F2FD</color>
+    <color name="cbt_reconnect_title">#FF0D47A1</color>
+    <color name="cbt_reconnect_text">#FF37474F</color>
+    <color name="cbt_reconnect_blue">#FF1976D2</color>
 </resources>

@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:background="#FFF9F9F9">
 
-    <!-- 1. Halaman Selamat Datang (Scrollable agar input token tidak pernah tertutup keyboard) -->
+    <!-- 1. Halaman Selamat Datang (Proporsi persis APK asli + ScrollView agar aktivasi 1x tidak tertutup keyboard) -->
     <LinearLayout
         android:id="@+id/layoutInput"
         android:layout_width="match_parent"
@@ -28,18 +28,18 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="28dp">
+                android:padding="32dp">
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="0.5" />
+                    android:layout_weight="0.8" />
 
                 <ImageView
                     android:id="@+id/ivLogoSekolah"
-                    android:layout_width="116dp"
-                    android:layout_height="116dp"
-                    android:layout_marginBottom="16dp"
+                    android:layout_width="140dp"
+                    android:layout_height="140dp"
+                    android:layout_marginBottom="24dp"
                     android:contentDescription="@string/cd_logo_sekolah"
                     android:scaleType="fitCenter"
                     android:src="@drawable/logo_sman2_tuban" />
@@ -50,19 +50,35 @@
                     android:fontFamily="sans-serif-medium"
                     android:text="@string/welcome_title"
                     android:textColor="@color/cbt_green"
-                    android:textSize="30sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="8dp"
                     android:fontFamily="sans-serif"
                     android:text="@string/welcome_subtitle"
                     android:textColor="@color/cbt_text_secondary"
                     android:textSize="16sp" />
 
-                <!-- Kartu Verifikasi Awal (Hanya tampil 1x di perangkat baru) -->
+                <!-- Pengumuman Remote Config (GONE jika kosong agar tampilan tetap polos persis APK asli) -->
+                <TextView
+                    android:id="@+id/tvRemoteAnnouncement"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@color/cbt_reconnect_bg"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp"
+                    android:textColor="@color/cbt_reconnect_title"
+                    android:textSize="12.5sp"
+                    android:visibility="gone" />
+
+                <!-- Kartu Verifikasi Awal (Hanya tampil 1x di perangkat baru; GONE setelah terverifikasi) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardActivation"
                     android:layout_width="match_parent"
@@ -70,8 +86,8 @@
                     android:layout_marginTop="20dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="@color/white"
-                    app:cardCornerRadius="12dp"
-                    app:cardElevation="3dp"
+                    app:cardCornerRadius="6dp"
+                    app:cardElevation="2dp"
                     app:strokeColor="#FFD1D5DB"
                     app:strokeWidth="1dp">
 
@@ -86,7 +102,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/activation_title"
-                            android:textColor="@color/cbt_text_primary"
+                            android:textColor="@color/cbt_label_dark"
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
@@ -124,7 +140,7 @@
                             android:paddingEnd="12dp"
                             android:singleLine="true"
                             android:textColor="@color/cbt_green"
-                            android:textColorHint="#FF9CA3AF"
+                            android:textColorHint="#FF888888"
                             android:textSize="18sp"
                             android:textStyle="bold" />
 
@@ -141,14 +157,16 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnVerifyActivation"
                             android:layout_width="match_parent"
-                            android:layout_height="46dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="12dp"
+                            android:insetTop="2dp"
+                            android:insetBottom="2dp"
                             android:text="@string/btn_verify_activation"
                             android:textColor="@color/white"
                             android:textSize="14sp"
                             android:textStyle="bold"
                             app:backgroundTint="@color/cbt_green"
-                            app:cornerRadius="8dp" />
+                            app:cornerRadius="2dp" />
 
                         <ProgressBar
                             android:id="@+id/progressActivation"
@@ -167,8 +185,8 @@
                     android:layout_marginTop="20dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="#FFFEF2F2"
-                    app:cardCornerRadius="12dp"
-                    app:cardElevation="3dp"
+                    app:cardCornerRadius="6dp"
+                    app:cardElevation="2dp"
                     app:strokeColor="@color/cbt_red"
                     app:strokeWidth="1.5dp">
 
@@ -195,7 +213,7 @@
                             android:layout_marginTop="8dp"
                             android:gravity="center"
                             android:text="@string/blocked_device_default_msg"
-                            android:textColor="@color/cbt_text_primary"
+                            android:textColor="@color/cbt_label_dark"
                             android:textSize="13sp" />
 
                         <TextView
@@ -210,14 +228,16 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnRecheckDeviceStatus"
                             android:layout_width="match_parent"
-                            android:layout_height="44dp"
+                            android:layout_height="46dp"
                             android:layout_marginTop="14dp"
+                            android:insetTop="2dp"
+                            android:insetBottom="2dp"
                             android:text="@string/btn_recheck_device_status"
                             android:textColor="@color/white"
                             android:textSize="13sp"
                             android:textStyle="bold"
                             app:backgroundTint="@color/cbt_red"
-                            app:cornerRadius="8dp" />
+                            app:cornerRadius="2dp" />
 
                         <ProgressBar
                             android:id="@+id/progressRecheckStatus"
@@ -231,26 +251,29 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="0.8" />
+                    android:layout_weight="1.5" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnMasukUjian"
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="16dp"
+                    android:layout_marginBottom="24dp"
                     android:elevation="4dp"
+                    android:insetTop="4dp"
+                    android:insetBottom="4dp"
                     android:text="@string/btn_start"
+                    android:textAllCaps="true"
                     android:textColor="@color/white"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/cbt_teal"
-                    app:cornerRadius="8dp" />
+                    app:cornerRadius="2dp"
+                    app:elevation="4dp" />
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
 
-    <!-- 2. Browser CBT (Header Atas + ProgressBar + BackAwareWebView) -->
+    <!-- 2. Browser CBT (Header #E0E0E0 persis APK asli + telemetri & refresh + WebView + spinner 44dp asli) -->
     <LinearLayout
         android:id="@+id/layoutWebView"
         android:layout_width="match_parent"
@@ -265,22 +288,21 @@
             android:background="@color/cbt_header_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingTop="1dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="1dp">
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp">
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="1dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -290,8 +312,8 @@
                         android:layout_height="wrap_content"
                         android:singleLine="true"
                         android:text="--:--"
-                        android:textColor="@color/cbt_text_primary"
-                        android:textSize="10sp"
+                        android:textColor="@color/cbt_label_dark"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -301,7 +323,7 @@
                         android:paddingEnd="4dp"
                         android:text="•"
                         android:textColor="@color/cbt_text_secondary"
-                        android:textSize="10sp" />
+                        android:textSize="9.5sp" />
 
                     <TextView
                         android:id="@+id/tvBattery"
@@ -309,8 +331,8 @@
                         android:layout_height="wrap_content"
                         android:singleLine="true"
                         android:text="--%"
-                        android:textColor="@color/cbt_text_primary"
-                        android:textSize="10sp"
+                        android:textColor="@color/cbt_label_dark"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -320,7 +342,7 @@
                         android:paddingEnd="4dp"
                         android:text="•"
                         android:textColor="@color/cbt_text_secondary"
-                        android:textSize="10sp" />
+                        android:textSize="9.5sp" />
 
                     <TextView
                         android:id="@+id/tvNetworkStatus"
@@ -329,7 +351,7 @@
                         android:singleLine="true"
                         android:text="Offline"
                         android:textColor="@color/cbt_green"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -341,10 +363,18 @@
                         android:maxLines="1"
                         android:paddingStart="4dp"
                         android:textColor="@color/cbt_text_secondary"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/label_device_user_agent"
+                    android:textColor="@color/cbt_label_dark"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvUserAgent"
@@ -354,47 +384,49 @@
                     android:maxLines="2"
                     android:text="@string/loading_user_agent"
                     android:textColor="@color/cbt_text_secondary"
-                    android:textSize="9.5sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <ImageButton
                 android:id="@+id/btnRefresh"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginEnd="2dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_refresh"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_refresh" />
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/cbt_text_secondary" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnKeluarUjian"
                 android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:insetTop="4dp"
+                android:insetBottom="4dp"
                 android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:minHeight="36dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="@string/btn_keluar"
+                android:textAllCaps="true"
                 android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
+                android:textSize="12sp"
                 app:backgroundTint="@color/cbt_red"
-                app:cornerRadius="4dp" />
+                app:cornerRadius="2dp" />
         </LinearLayout>
 
         <ProgressBar
             android:id="@+id/progressBar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
+            android:layout_height="2dp"
             android:max="100"
             android:progress="0"
             android:progressBackgroundTint="#FFCFD8DC"
-            android:progressTint="@color/cbt_teal"
+            android:progressTint="@color/cbt_reconnect_blue"
             android:visibility="gone" />
 
         <FrameLayout
@@ -406,10 +438,208 @@
                 android:id="@+id/webView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
+
+            <!-- Indikator Pull-to-Refresh persis APK asli (44dp x 44dp, dialog_holo_light_frame, spinner #1976D2) -->
+            <LinearLayout
+                android:id="@+id/indicatorRefresh"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="16dp"
+                android:background="@android:drawable/dialog_holo_light_frame"
+                android:elevation="6dp"
+                android:gravity="center"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:id="@+id/progressPullRefresh"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/cbt_reconnect_blue" />
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 
-    <!-- 3. Layar Blokir / Konfirmasi Keluar (Scrollable agar password & tombol tidak tertutup keyboard) -->
+    <!-- 2B. Layar Reconnect (Warna & tipografi persis APK asli: #E3F2FD / #0D47A1 / #37474F / #1976D2 + ganti jaringan) -->
+    <LinearLayout
+        android:id="@+id/layoutReconnect"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/cbt_reconnect_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ScrollView
+            android:id="@+id/scrollReconnect"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="32dp">
+
+                <TextView
+                    android:id="@+id/tvReconnectTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center"
+                    android:text="@string/title_koneksi_terputus"
+                    android:textColor="@color/cbt_reconnect_title"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvReconnectSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:gravity="center"
+                    android:text="@string/msg_gagal_muat"
+                    android:textColor="@color/cbt_reconnect_text"
+                    android:textSize="14sp" />
+
+                <LinearLayout
+                    android:layout_width="260dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/tvReconnectNetworkBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Offline"
+                        android:textColor="@color/cbt_red"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvReconnectNetworkHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center"
+                        android:text="@string/reconnect_hint_offline"
+                        android:textColor="@color/cbt_reconnect_text"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnReconnect"
+                    android:layout_width="260dp"
+                    android:layout_height="wrap_content"
+                    android:insetTop="4dp"
+                    android:insetBottom="4dp"
+                    android:minHeight="48dp"
+                    android:text="@string/btn_reconnect"
+                    android:textAllCaps="true"
+                    android:textColor="@color/white"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/cbt_reconnect_blue"
+                    app:cornerRadius="2dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnInternetPanel"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="260dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
+                    android:minHeight="40dp"
+                    android:text="@string/btn_switch_internet_panel"
+                    android:textAllCaps="false"
+                    android:textColor="@color/cbt_reconnect_title"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/white"
+                    app:cornerRadius="2dp"
+                    app:strokeColor="@color/cbt_reconnect_blue"
+                    app:strokeWidth="1dp" />
+
+                <LinearLayout
+                    android:layout_width="260dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSwitchWifi"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:insetTop="2dp"
+                        android:insetBottom="2dp"
+                        android:minHeight="38dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="@string/btn_switch_wifi"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cbt_reconnect_title"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/white"
+                        app:cornerRadius="2dp"
+                        app:strokeColor="#FF90CAF9"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSwitchMobileData"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:insetTop="2dp"
+                        android:insetBottom="2dp"
+                        android:minHeight="38dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="@string/btn_switch_mobile_data"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cbt_reconnect_title"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/white"
+                        app:cornerRadius="2dp"
+                        app:strokeColor="#FF90CAF9"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnReconnectExit"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="38dp"
+                    android:text="@string/btn_reconnect_exit"
+                    android:textAllCaps="false"
+                    android:textColor="@color/cbt_red"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- 3. Layar Blokir / Konfirmasi Keluar (Persis APK asli: #D32F2F, padding 32dp, 28sp, editbox_background, 260dp) -->
     <LinearLayout
         android:id="@+id/layoutBlokir"
         android:layout_width="match_parent"
@@ -434,7 +664,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="28dp">
+                android:padding="32dp">
 
                 <TextView
                     android:id="@+id/tvJudulBlokir"
@@ -444,7 +674,7 @@
                     android:gravity="center"
                     android:text="@string/title_aksi_diblokir"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
+                    android:textSize="28sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -462,29 +692,32 @@
                     android:layout_width="260dp"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    android:background="@drawable/bg_password_input"
+                    android:background="@android:drawable/editbox_background"
                     android:hint="@string/hint_password_pengawas"
                     android:imeOptions="actionDone"
                     android:inputType="textPassword"
                     android:padding="12dp"
                     android:singleLine="true"
                     android:textColor="@color/black"
-                    android:textColorHint="#FF777777" />
+                    android:textColorHint="#FF888888" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBukaBlokir"
                     android:layout_width="260dp"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:insetTop="4dp"
+                    android:insetBottom="4dp"
+                    android:minHeight="48dp"
                     android:text="@string/btn_proses"
+                    android:textAllCaps="true"
                     android:textColor="@color/cbt_red"
-                    android:textStyle="bold"
                     app:backgroundTint="@color/white"
-                    app:cornerRadius="6dp" />
+                    app:cornerRadius="2dp" />
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
 
-    <!-- 4. Pop-up Sementara (Auto-hilang beberapa detik) saat Perangkat Terverifikasi Permanen -->
+    <!-- 4. Pop-up Sementara (Auto-hilang 3 detik) saat Perangkat Terverifikasi Permanen -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardVerifiedPopup"
         android:layout_width="wrap_content"

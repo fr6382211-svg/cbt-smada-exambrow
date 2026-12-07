@@ -185,7 +185,7 @@ object AppActivationClient {
         return sb.toString()
     }
 
-    private fun parseFlatOrNestedObject(src: String): Map<String, Any?>? {
+    internal fun parseFlatOrNestedObject(src: String): Map<String, Any?>? {
         var idx = 0
         fun skipWs() {
             while (idx < src.length && src[idx].isWhitespace()) idx++

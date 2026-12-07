@@ -32,6 +32,22 @@
   const btnRefreshDevices = document.getElementById("btnRefreshDevices");
   const devicesTableBody = document.getElementById("devicesTableBody");
 
+  const remoteConfigBadge = document.getElementById("remoteConfigBadge");
+  const remoteConfigUpdated = document.getElementById("remoteConfigUpdated");
+  const remoteConfigForm = document.getElementById("remoteConfigForm");
+  const inputLatestVersionCode = document.getElementById("inputLatestVersionCode");
+  const inputLatestVersionName = document.getElementById("inputLatestVersionName");
+  const inputMinVersionCode = document.getElementById("inputMinVersionCode");
+  const inputApkDownloadUrl = document.getElementById("inputApkDownloadUrl");
+  const inputReleaseNotes = document.getElementById("inputReleaseNotes");
+  const chkForceUpdate = document.getElementById("chkForceUpdate");
+  const inputCbtPortalUrl = document.getElementById("inputCbtPortalUrl");
+  const inputSupervisorTokenUrl = document.getElementById("inputSupervisorTokenUrl");
+  const inputAnnouncementText = document.getElementById("inputAnnouncementText");
+  const inputMaintenanceMessage = document.getElementById("inputMaintenanceMessage");
+  const chkMaintenanceMode = document.getElementById("chkMaintenanceMode");
+  const btnReloadRemoteConfig = document.getElementById("btnReloadRemoteConfig");
+
   let currentSession = loadSession();
   let currentTokenState = { token: "", active: false, autoRotate: true, intervalSeconds: 10 };
   let adminPreviewTimer = null;
@@ -106,7 +122,75 @@
   }
 
   async function loadDashboardData() {
-    await Promise.all([loadCurrentToken(), loadDevices()]);
+    await Promise.all([loadCurrentToken(), loadRemoteConfig(), loadDevices()]);
+  }
+
+  async function loadRemoteConfig() {
+    if (!remoteConfigForm) return;
+    try {
+      const res = await apiFetch("/rest/v1/rpc/get_app_remote_config", {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (!res.ok) {
+        let code = "";
+        try {
+          const errBody = await res.json();
+          code = errBody && errBody.code ? String(errBody.code) : "";
+        } catch (_) {
+          // ignore
+        }
+        if (remoteConfigBadge) {
+          remoteConfigBadge.className = "badge badge-revoked";
+          remoteConfigBadge.textContent = code === "PGRST202" ? "Jalankan SQL baru" : "Gagal memuat";
+        }
+        return;
+      }
+      const data = await res.json();
+      renderRemoteConfig(data);
+    } catch (_) {
+      // handled
+    }
+  }
+
+  function renderRemoteConfig(data) {
+    if (!data) return;
+    const latestCode = Math.max(1, Number(data.latest_version_code || 1));
+    const latestName = String(data.latest_version_name || "1.0");
+    const minCode = Math.max(1, Number(data.min_supported_version_code || 1));
+
+    if (inputLatestVersionCode) inputLatestVersionCode.value = String(latestCode);
+    if (inputLatestVersionName) inputLatestVersionName.value = latestName;
+    if (inputMinVersionCode) inputMinVersionCode.value = String(minCode);
+    if (inputApkDownloadUrl) inputApkDownloadUrl.value = data.apk_download_url || "";
+    if (inputReleaseNotes) inputReleaseNotes.value = data.release_notes || "";
+    if (chkForceUpdate) chkForceUpdate.checked = Boolean(data.force_update);
+    if (inputCbtPortalUrl) inputCbtPortalUrl.value = data.cbt_portal_url || "http://cbt1.sman2tuban.sch.id";
+    if (inputSupervisorTokenUrl) inputSupervisorTokenUrl.value = data.supervisor_token_url || "http://piket.sman2tuban.sch.id/cbt/cek_token.php";
+    if (inputAnnouncementText) inputAnnouncementText.value = data.announcement_text || "";
+    if (inputMaintenanceMessage) {
+      inputMaintenanceMessage.value =
+        data.maintenance_message || "Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.";
+    }
+    if (chkMaintenanceMode) chkMaintenanceMode.checked = Boolean(data.maintenance_mode);
+
+    if (remoteConfigBadge) {
+      if (data.maintenance_mode) {
+        remoteConfigBadge.className = "badge badge-revoked";
+        remoteConfigBadge.textContent = `MAINTENANCE • v${latestName} (${latestCode})`;
+      } else if (data.force_update && data.apk_download_url) {
+        remoteConfigBadge.className = "badge badge-revoked";
+        remoteConfigBadge.textContent = `WAJIB v${latestName} (build ${latestCode})`;
+      } else {
+        remoteConfigBadge.className = "badge badge-active";
+        remoteConfigBadge.textContent = `v${latestName} (build ${latestCode})`;
+      }
+    }
+    if (remoteConfigUpdated) {
+      remoteConfigUpdated.textContent = data.updated_at
+        ? `Diperbarui: ${new Date(data.updated_at).toLocaleString("id-ID")}`
+        : "";
+    }
   }
 
   function readCustomIntervalSeconds() {
@@ -506,6 +590,79 @@
       // handled
     }
   });
+
+  if (remoteConfigForm) {
+    remoteConfigForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const latestCode = Math.max(1, parseInt(inputLatestVersionCode.value, 10) || 1);
+      const latestName = (inputLatestVersionName.value || "1.0").trim() || "1.0";
+      const minCode = Math.max(1, Math.min(latestCode, parseInt(inputMinVersionCode.value, 10) || 1));
+      const apkUrl = (inputApkDownloadUrl.value || "").trim();
+      const cbtUrl = (inputCbtPortalUrl.value || "").trim();
+      const tokenUrl = (inputSupervisorTokenUrl.value || "").trim();
+
+      if (apkUrl && !/^https?:\/\//i.test(apkUrl)) {
+        showAlert("URL download APK harus diawali http:// atau https://", "error");
+        return;
+      }
+      if (!/^https?:\/\//i.test(cbtUrl) || !/^https?:\/\//i.test(tokenUrl)) {
+        showAlert("URL portal CBT dan server token pengawas harus diawali http:// atau https://", "error");
+        return;
+      }
+
+      inputLatestVersionCode.value = String(latestCode);
+      inputMinVersionCode.value = String(minCode);
+
+      try {
+        const res = await apiFetch("/rest/v1/rpc/admin_update_app_remote_config", {
+          method: "POST",
+          body: JSON.stringify({
+            p_latest_version_code: latestCode,
+            p_latest_version_name: latestName,
+            p_min_supported_version_code: minCode,
+            p_apk_download_url: apkUrl,
+            p_release_notes: (inputReleaseNotes.value || "").trim(),
+            p_force_update: Boolean(chkForceUpdate.checked),
+            p_cbt_portal_url: cbtUrl,
+            p_supervisor_token_url: tokenUrl,
+            p_announcement_text: (inputAnnouncementText.value || "").trim(),
+            p_maintenance_mode: Boolean(chkMaintenanceMode.checked),
+            p_maintenance_message: (inputMaintenanceMessage.value || "").trim()
+          })
+        });
+        if (!res.ok) {
+          let errMsg = "Gagal menyimpan Update & Remote Config. Pastikan supabase/schema.sql terbaru sudah dijalankan.";
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.message) errMsg = errJson.message;
+          } catch (_) {
+            // ignore
+          }
+          showAlert(errMsg, "error");
+          return;
+        }
+        const saved = await res.json();
+        renderRemoteConfig(saved);
+        showAlert(
+          apkUrl
+            ? `Update v${latestName} (build ${latestCode}) & Remote Config tersimpan. Aplikasi di HP akan langsung mendeteksi update.`
+            : "Remote Config berhasil disimpan dan langsung aktif di semua HP tanpa update APK.",
+          "success"
+        );
+      } catch (_) {
+        // handled
+      }
+    });
+  }
+
+  if (btnReloadRemoteConfig) {
+    btnReloadRemoteConfig.addEventListener("click", async () => {
+      hideAlert();
+      await loadRemoteConfig();
+      showAlert("Remote Config dimuat ulang dari Supabase.", "success");
+    });
+  }
 
   if (deviceStatusFilter) {
     deviceStatusFilter.addEventListener("change", renderDevicesTable);

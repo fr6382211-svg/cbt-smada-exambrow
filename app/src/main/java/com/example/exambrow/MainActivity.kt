@@ -21,7 +21,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
@@ -44,6 +46,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -54,6 +57,7 @@ import com.android.volley.toolbox.Volley
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
@@ -62,10 +66,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var layoutInput: LinearLayout
     private lateinit var scrollInput: ScrollView
     private lateinit var layoutWebView: LinearLayout
+    private lateinit var layoutReconnect: LinearLayout
     private lateinit var layoutBlokir: LinearLayout
     private lateinit var scrollBlokir: ScrollView
     private lateinit var headerContainer: LinearLayout
 
+    private lateinit var indicatorRefresh: LinearLayout
+    private lateinit var progressPullRefresh: ProgressBar
+    private lateinit var tvReconnectNetworkBadge: TextView
+    private lateinit var tvReconnectNetworkHint: TextView
+    private lateinit var btnInternetPanel: MaterialButton
+    private lateinit var btnSwitchWifi: MaterialButton
+    private lateinit var btnSwitchMobileData: MaterialButton
+    private lateinit var btnReconnect: MaterialButton
+    private lateinit var btnReconnectExit: MaterialButton
+
+    private lateinit var tvRemoteAnnouncement: TextView
     private lateinit var cardVerifiedPopup: MaterialCardView
     private lateinit var cardActivation: MaterialCardView
     private lateinit var tvActivationDeviceId: TextView
@@ -101,10 +117,30 @@ class MainActivity : AppCompatActivity() {
     private val lockTaskShortcutDetector = LockTaskShortcutDetector()
     private val volumeDownDoublePressDetector = VolumeDownDoublePressDetector()
     private val volumeDownTriplePressDetector = VolumeDownTriplePressDetector()
+    private val pullToRefreshHelper: PullToRefreshHelper by lazy {
+        val density = resources.displayMetrics.density
+        PullToRefreshHelper(
+            triggerThresholdPx = 80f * density,
+            maxTranslationPx = 100f * density
+        )
+    }
+    private var touchSlopPx = 0
 
     private val deviceActivationStore: DeviceActivationStore by lazy {
         DeviceActivationStore(applicationContext)
     }
+    private val remoteConfigStore: AppRemoteConfigStore by lazy {
+        AppRemoteConfigStore(applicationContext)
+    }
+    private val inAppApkUpdater: InAppApkUpdater by lazy {
+        InAppApkUpdater(applicationContext)
+    }
+    private var currentRemoteConfig: AppRemoteConfigClient.RemoteConfig? = null
+    private var dismissedOptionalUpdateVersionCode: Long = -1L
+    private var pendingUpdateApkFile: File? = null
+    private var activeUpdateDialog: Dialog? = null
+    private var isFetchingRemoteConfig = false
+    private var isCheckingDeviceStatus = false
     private var currentDeviceId: String = ""
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -119,6 +155,13 @@ class MainActivity : AppCompatActivity() {
     private var isProsesKeluarResmi = false
     private var isSedangBukaBlokir = false
     private var needReloadAfterUnlock = false
+    private var isModeReconnect = false
+    private var isOpeningNetworkSettings = false
+    private var hasPausedOrLostFocusForNetworkSettings = false
+    private var isPullRefreshing = false
+    private var canPullRefresh = false
+    private var pullStartX = 0f
+    private var pullStartY = 0f
     private var modePasswordSekarang = MODE_BUKA_BLOKIR
     private var urlTerakhirDimuat = ""
     private var currentStatusBarInsetTop = 0
@@ -127,6 +170,8 @@ class MainActivity : AppCompatActivity() {
     private var lastTrafficSampleBytes = -1L
     private var lastTrafficSampleAtMs = -1L
     private var isCurrentNetworkConnected = false
+    private var lastNetworkLabel = "Offline"
+    private var lastNetworkSpeedText = ""
 
     private var lastVolumeDownEventTime = Long.MIN_VALUE
     private var isTelemetryRegistered = false
@@ -143,6 +188,10 @@ class MainActivity : AppCompatActivity() {
 
     private val hideVerifiedPopupRunnable = Runnable {
         hideVerifiedPopupBanner()
+    }
+
+    private val hidePullRefreshTimeoutRunnable = Runnable {
+        hideIndicatorRefresh()
     }
 
     private val networkSpeedRunnable = object : Runnable {
@@ -170,10 +219,9 @@ class MainActivity : AppCompatActivity() {
         override fun onAvailable(network: Network) {
             runOnUiThread {
                 refreshNetworkDisplay()
-                if (deviceActivationStore.isActivatedForDevice(currentDeviceId) ||
-                    deviceActivationStore.isRevokedForDevice(currentDeviceId)
-                ) {
-                    syncDeviceStatusWithServer(showUserFeedback = false)
+                syncDeviceStatusWithServer(showUserFeedback = false)
+                if (!isUjianAktif) {
+                    fetchRemoteConfigFromServer(promptIfAvailable = true)
                 }
             }
         }
@@ -212,6 +260,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         currentDeviceId = resolveUniqueDeviceId()
+        touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop
 
         bindViews()
         setupInsetsAndHeader()
@@ -219,6 +268,7 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupBackNavigation()
         setupEnvironmentSecurityListeners()
+        loadCachedRemoteConfig()
         refreshActivationUiState(showVerifiedPopup = !hasShownVerifiedPopupOnLaunch)
 
         periksaIzinOverlay(showToastWhenMissing = false)
@@ -229,10 +279,22 @@ class MainActivity : AppCompatActivity() {
         layoutInput = findViewById(R.id.layoutInput)
         scrollInput = findViewById(R.id.scrollInput)
         layoutWebView = findViewById(R.id.layoutWebView)
+        layoutReconnect = findViewById(R.id.layoutReconnect)
         layoutBlokir = findViewById(R.id.layoutBlokir)
         scrollBlokir = findViewById(R.id.scrollBlokir)
         headerContainer = findViewById(R.id.headerContainer)
 
+        indicatorRefresh = findViewById(R.id.indicatorRefresh)
+        progressPullRefresh = findViewById(R.id.progressPullRefresh)
+        tvReconnectNetworkBadge = findViewById(R.id.tvReconnectNetworkBadge)
+        tvReconnectNetworkHint = findViewById(R.id.tvReconnectNetworkHint)
+        btnInternetPanel = findViewById(R.id.btnInternetPanel)
+        btnSwitchWifi = findViewById(R.id.btnSwitchWifi)
+        btnSwitchMobileData = findViewById(R.id.btnSwitchMobileData)
+        btnReconnect = findViewById(R.id.btnReconnect)
+        btnReconnectExit = findViewById(R.id.btnReconnectExit)
+
+        tvRemoteAnnouncement = findViewById(R.id.tvRemoteAnnouncement)
         cardVerifiedPopup = findViewById(R.id.cardVerifiedPopup)
         cardActivation = findViewById(R.id.cardActivation)
         tvActivationDeviceId = findViewById(R.id.tvActivationDeviceId)
@@ -265,12 +327,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInsetsAndHeader() {
-        headerControlHelper.applyCompactHeaderStyle(
-            context = this,
-            headerContainer = headerContainer,
-            refreshButton = btnRefresh,
-            exitButton = btnKeluarUjian
-        )
         currentStatusBarInsetTop = resolveFallbackStatusBarHeight()
 
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, windowInsets ->
@@ -316,6 +372,13 @@ class MainActivity : AppCompatActivity() {
                 webBottomPad
             )
 
+            layoutReconnect.setPadding(
+                0,
+                if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
+                0,
+                bottomInsetWithIme
+            )
+
             layoutBlokir.setPadding(
                 0,
                 if (examPinningController.isPinned) 0 else currentStatusBarInsetTop,
@@ -339,7 +402,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun setupWebView() {
         val settings = webView.settings
         settings.javaScriptEnabled = true
@@ -355,7 +418,7 @@ class MainActivity : AppCompatActivity() {
 
         val unreducedUserAgent = DeviceUserAgentHelper.buildUnreducedUserAgent(settings.userAgentString)
         settings.userAgentString = unreducedUserAgent
-        tvUserAgent.text = DeviceUserAgentHelper.formatHeaderUserAgent(unreducedUserAgent)
+        tvUserAgent.text = unreducedUserAgent
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -364,6 +427,8 @@ class MainActivity : AppCompatActivity() {
         webView.onKeyPreImeListener = { _, event ->
             handleShortcutKeyEvent(event)
         }
+
+        setupWebViewPullToRefresh()
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -374,6 +439,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 progressBar.visibility = View.GONE
+                hideIndicatorRefresh()
                 val title = view?.title
                 if (!ExamSecurityHelper.shouldFallbackToDefaultPortal(url, title) && !url.isNullOrBlank()) {
                     urlTerakhirDimuat = url
@@ -389,20 +455,23 @@ class MainActivity : AppCompatActivity() {
                 if (request?.isForMainFrame != true) return
 
                 progressBar.visibility = View.GONE
+                hideIndicatorRefresh()
+
                 val failingUrl = request.url?.toString()
-                if (!failingUrl.isNullOrBlank() && !failingUrl.equals("about:blank", ignoreCase = true)) {
+                if (failingUrl.equals("about:blank", ignoreCase = true)) {
+                    return
+                }
+                if (!failingUrl.isNullOrBlank()) {
                     urlTerakhirDimuat = failingUrl
                 }
 
-                if (isUjianAktif && examPinningController.isPinned) {
+                if (isUjianAktif && !isProsesKeluarResmi) {
                     needReloadAfterUnlock = true
                     webView.loadUrl("about:blank")
                     runOnUiThread {
-                        tampilkanLayarBlokir(
-                            titleResId = R.string.title_koneksi_terputus,
-                            messageResId = R.string.msg_gagal_muat,
-                            mode = MODE_BUKA_BLOKIR
-                        )
+                        if (!isBlokirTerbuka()) {
+                            tampilkanModeReconnect()
+                        }
                     }
                 }
             }
@@ -413,6 +482,9 @@ class MainActivity : AppCompatActivity() {
                 super.onProgressChanged(view, newProgress)
                 progressBar.progress = newProgress
                 progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                if (newProgress >= 100) {
+                    hideIndicatorRefresh()
+                }
             }
 
             override fun onJsAlert(
@@ -435,6 +507,92 @@ class MainActivity : AppCompatActivity() {
                 if (result == null) return false
                 showJsConfirmDialog(message, result)
                 return true
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupWebViewPullToRefresh() {
+        webView.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!isPullRefreshing && view.scrollY == 0 && !view.canScrollVertically(-1)) {
+                        canPullRefresh = true
+                        pullStartX = event.x
+                        pullStartY = event.y
+                    } else {
+                        canPullRefresh = false
+                    }
+                    false
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (!canPullRefresh || isPullRefreshing || event.pointerCount > 1) {
+                        if (!isPullRefreshing && indicatorRefresh.visibility == View.VISIBLE) {
+                            hideIndicatorRefresh()
+                        }
+                        canPullRefresh = false
+                        return@setOnTouchListener false
+                    }
+
+                    if (view.scrollY > 0 || view.canScrollVertically(-1)) {
+                        canPullRefresh = false
+                        hideIndicatorRefresh()
+                        return@setOnTouchListener false
+                    }
+
+                    val dy = event.y - pullStartY
+                    val dx = kotlin.math.abs(event.x - pullStartX)
+
+                    if (dy < -touchSlopPx) {
+                        canPullRefresh = false
+                        hideIndicatorRefresh()
+                        return@setOnTouchListener false
+                    }
+
+                    if (dy > touchSlopPx && dy > dx * 1.2f) {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                        indicatorRefresh.animate().cancel()
+                        indicatorRefresh.visibility = View.VISIBLE
+                        indicatorRefresh.translationY = pullToRefreshHelper.computeTranslationY(dy)
+                        indicatorRefresh.alpha =
+                            (0.3f + 0.7f * pullToRefreshHelper.computeProgress(dy)).coerceIn(0.3f, 1f)
+                        return@setOnTouchListener true
+                    }
+
+                    false
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    val dy = event.y - pullStartY
+                    val dx = kotlin.math.abs(event.x - pullStartX)
+                    val ready = canPullRefresh &&
+                        !isPullRefreshing &&
+                        dy > touchSlopPx &&
+                        dy > dx * 1.2f &&
+                        pullToRefreshHelper.isReadyToTrigger(dy)
+                    canPullRefresh = false
+
+                    if (ready) {
+                        triggerPullToRefresh()
+                        true
+                    } else {
+                        if (!isPullRefreshing) {
+                            hideIndicatorRefresh()
+                        }
+                        false
+                    }
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    canPullRefresh = false
+                    if (!isPullRefreshing) {
+                        hideIndicatorRefresh()
+                    }
+                    false
+                }
+
+                else -> false
             }
         }
     }
@@ -478,6 +636,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnMasukUjian.setOnClickListener {
+            val remoteCfg = currentRemoteConfig
+            if (remoteCfg != null) {
+                if (remoteCfg.maintenanceMode) {
+                    showMaintenanceDialog(remoteCfg.maintenanceMessage)
+                    return@setOnClickListener
+                }
+                val updateReq = AppRemoteConfigClient.evaluateUpdateRequirement(
+                    currentVersionCode = resolveAppVersionCode(),
+                    config = remoteCfg
+                )
+                if (updateReq == AppRemoteConfigClient.UpdateRequirement.REQUIRED) {
+                    maybeShowUpdateDialog(remoteCfg, ignoreOptionalDismiss = true)
+                    return@setOnClickListener
+                }
+            }
+
             if (!deviceActivationStore.isActivatedForDevice(currentDeviceId)) {
                 refreshActivationUiState()
                 val msgRes = if (deviceActivationStore.isRevokedForDevice(currentDeviceId)) {
@@ -492,6 +666,17 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             hideVerifiedPopupBanner(immediate = true)
+            if (!apakahAdaInternet()) {
+                isUjianAktif = true
+                isProsesKeluarResmi = false
+                needReloadAfterUnlock = true
+                urlTerakhirDimuat = getEffectiveCbtPortalUrl()
+                layoutInput.visibility = View.GONE
+                mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
+                examPinningController.enterPinnedMode(this, activeDialogs)
+                tampilkanModeReconnect()
+                return@setOnClickListener
+            }
             mulaiUjian()
             syncDeviceStatusWithServer(showUserFeedback = false)
         }
@@ -501,6 +686,56 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnKeluarUjian.setOnClickListener {
+            tampilkanLayarBlokir(
+                titleResId = R.string.title_konfirmasi_keluar,
+                messageResId = R.string.msg_konfirmasi_keluar,
+                mode = MODE_KELUAR_APLIKASI
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            btnInternetPanel.visibility = View.VISIBLE
+            btnInternetPanel.setOnClickListener {
+                openNetworkSettingsSafe(
+                    listOf(
+                        Settings.Panel.ACTION_INTERNET_CONNECTIVITY,
+                        Settings.ACTION_WIRELESS_SETTINGS,
+                        Settings.ACTION_SETTINGS
+                    )
+                )
+            }
+        } else {
+            btnInternetPanel.visibility = View.GONE
+        }
+
+        btnSwitchWifi.setOnClickListener {
+            openNetworkSettingsSafe(
+                listOf(
+                    Settings.ACTION_WIFI_SETTINGS,
+                    Settings.ACTION_WIRELESS_SETTINGS,
+                    Settings.ACTION_SETTINGS
+                )
+            )
+        }
+
+        btnSwitchMobileData.setOnClickListener {
+            val actions = buildList {
+                add(Settings.ACTION_DATA_ROAMING_SETTINGS)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(Settings.ACTION_DATA_USAGE_SETTINGS)
+                }
+                add(Settings.ACTION_NETWORK_OPERATOR_SETTINGS)
+                add(Settings.ACTION_WIRELESS_SETTINGS)
+                add(Settings.ACTION_SETTINGS)
+            }
+            openNetworkSettingsSafe(actions)
+        }
+
+        btnReconnect.setOnClickListener {
+            reconnectDanMuatUlang()
+        }
+
+        btnReconnectExit.setOnClickListener {
             tampilkanLayarBlokir(
                 titleResId = R.string.title_konfirmasi_keluar,
                 messageResId = R.string.msg_konfirmasi_keluar,
@@ -652,9 +887,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncDeviceStatusWithServer(showUserFeedback: Boolean) {
+        if (currentDeviceId.isBlank()) return
+        if (isCheckingDeviceStatus && !showUserFeedback) return
+        if (!apakahAdaInternet() && !showUserFeedback) return
+        isCheckingDeviceStatus = true
+
         val wasActivated = deviceActivationStore.isActivatedForDevice(currentDeviceId)
         val wasRevoked = deviceActivationStore.isRevokedForDevice(currentDeviceId)
-        if (!wasActivated && !wasRevoked && !showUserFeedback) return
 
         if (showUserFeedback) {
             setRecheckLoading(true)
@@ -669,6 +908,7 @@ class MainActivity : AppCompatActivity() {
             Request.Method.POST,
             rpcUrl,
             { response ->
+                isCheckingDeviceStatus = false
                 if (showUserFeedback) setRecheckLoading(false)
                 when (val result = AppActivationClient.parseDeviceStatusResponse(response)) {
                     is AppActivationClient.DeviceStatusResult.Active -> {
@@ -676,11 +916,11 @@ class MainActivity : AppCompatActivity() {
                             deviceActivationStore.setRevokedForDevice(currentDeviceId, false)
                             refreshActivationUiState(showVerifiedPopup = true)
                             showToast(R.string.msg_device_restored)
-                        } else if (!wasActivated && result.activatedAt.isNotEmpty()) {
+                        } else if (!wasActivated) {
                             deviceActivationStore.saveActivation(
                                 deviceId = currentDeviceId,
                                 tokenCode = "SYNCED",
-                                activatedAt = result.activatedAt
+                                activatedAt = result.activatedAt.ifEmpty { System.currentTimeMillis().toString() }
                             )
                             refreshActivationUiState(showVerifiedPopup = true)
                         }
@@ -697,9 +937,11 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     is AppActivationClient.DeviceStatusResult.NotFound -> {
-                        deviceActivationStore.clearActivation()
-                        refreshActivationUiState()
-                        if (wasActivated || wasRevoked || showUserFeedback) {
+                        if (wasActivated || wasRevoked) {
+                            deviceActivationStore.clearActivation()
+                            refreshActivationUiState()
+                            showToast(R.string.msg_device_reset_by_admin)
+                        } else if (showUserFeedback) {
                             showToast(R.string.msg_device_reset_by_admin)
                         }
                     }
@@ -716,6 +958,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             {
+                isCheckingDeviceStatus = false
                 if (showUserFeedback) {
                     setRecheckLoading(false)
                     showToast(R.string.msg_activation_network_error)
@@ -858,6 +1101,11 @@ class MainActivity : AppCompatActivity() {
                         return
                     }
 
+                    if (isModeReconnect || layoutReconnect.visibility == View.VISIBLE) {
+                        showToast(R.string.msg_reconnect_back_locked)
+                        return
+                    }
+
                     if (layoutWebView.visibility == View.VISIBLE) {
                         if (webView.canGoBack()) {
                             webView.goBack()
@@ -929,12 +1177,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun mulaiUjian() {
         layoutInput.visibility = View.GONE
+        layoutReconnect.visibility = View.GONE
         layoutBlokir.visibility = View.GONE
         layoutWebView.visibility = View.VISIBLE
 
         isUjianAktif = true
         isProsesKeluarResmi = false
         needReloadAfterUnlock = false
+        isModeReconnect = false
+        isOpeningNetworkSettings = false
+        hasPausedOrLostFocusForNetworkSettings = false
 
         mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
         examPinningController.enterPinnedMode(this, activeDialogs)
@@ -952,12 +1204,37 @@ class MainActivity : AppCompatActivity() {
         mainHandler.postDelayed(clearUnlockGraceRunnable, durationMs)
     }
 
-    private fun loadExamPortalFresh(targetUrl: String = getString(R.string.url_cbt_default)) {
-        val url = targetUrl.ifBlank { getString(R.string.url_cbt_default) }
+    private fun loadExamPortalFresh(targetUrl: String = getEffectiveCbtPortalUrl()) {
+        val url = targetUrl.ifBlank { getEffectiveCbtPortalUrl() }
         urlTerakhirDimuat = url
         webView.clearCache(true)
         progressBar.visibility = View.VISIBLE
         webView.loadUrl(url, ANTI_CACHE_HEADERS)
+    }
+
+    private fun triggerPullToRefresh() {
+        isPullRefreshing = true
+        mainHandler.removeCallbacks(hidePullRefreshTimeoutRunnable)
+        indicatorRefresh.animate().cancel()
+        indicatorRefresh.visibility = View.VISIBLE
+        indicatorRefresh.alpha = 1f
+        val restingOffset = 14f * resources.displayMetrics.density
+        indicatorRefresh.animate()
+            .translationY(restingOffset)
+            .setDuration(200L)
+            .start()
+        mainHandler.postDelayed(hidePullRefreshTimeoutRunnable, PULL_REFRESH_TIMEOUT_MS)
+        refreshHalamanAktif()
+    }
+
+    private fun hideIndicatorRefresh() {
+        mainHandler.removeCallbacks(hidePullRefreshTimeoutRunnable)
+        isPullRefreshing = false
+        if (!::indicatorRefresh.isInitialized) return
+        indicatorRefresh.animate().cancel()
+        indicatorRefresh.translationY = 0f
+        indicatorRefresh.alpha = 1f
+        indicatorRefresh.visibility = View.GONE
     }
 
     private fun refreshHalamanAktif() {
@@ -967,16 +1244,120 @@ class MainActivity : AppCompatActivity() {
             .setDuration(450L)
             .start()
 
-        webView.clearCache(true)
-        val activeUrl = webView.url
-        val activeTitle = webView.title
+        val targetUrl = ExamSecurityHelper.resolveReloadTargetUrl(
+            currentUrl = webView.url,
+            pageTitle = webView.title,
+            lastLoadedUrl = urlTerakhirDimuat,
+            defaultPortalUrl = getEffectiveCbtPortalUrl()
+        )
 
-        if (ExamSecurityHelper.shouldFallbackToDefaultPortal(activeUrl, activeTitle)) {
-            loadExamPortalFresh()
-        } else {
-            progressBar.visibility = View.VISIBLE
-            webView.loadUrl(activeUrl!!, ANTI_CACHE_HEADERS)
+        if (!apakahAdaInternet()) {
+            urlTerakhirDimuat = targetUrl
+            needReloadAfterUnlock = true
+            hideIndicatorRefresh()
+            tampilkanModeReconnect()
+            return
         }
+
+        loadExamPortalFresh(targetUrl)
+    }
+
+    private fun apakahAdaInternet(): Boolean {
+        val cm = connectivityManager ?: return false
+        val capabilities = cm.getNetworkCapabilities(cm.activeNetwork)
+        return DeviceTelemetryHelper.computeNetworkState(capabilities).isConnected
+    }
+
+    private fun tampilkanModeReconnect() {
+        isModeReconnect = true
+        isOpeningNetworkSettings = false
+        hasPausedOrLostFocusForNetworkSettings = false
+        hideIndicatorRefresh()
+        progressBar.visibility = View.GONE
+
+        layoutInput.visibility = View.GONE
+        layoutWebView.visibility = View.GONE
+        layoutBlokir.visibility = View.GONE
+        layoutReconnect.visibility = View.VISIBLE
+
+        refreshNetworkDisplay()
+        updateReconnectNetworkCard()
+        ViewCompat.requestApplyInsets(rootContainer)
+    }
+
+    private fun openNetworkSettingsSafe(actions: List<String>) {
+        isOpeningNetworkSettings = true
+        hasPausedOrLostFocusForNetworkSettings = false
+        mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
+        if (examPinningController.isPinned) {
+            examPinningController.stopOsLockTaskSafe(this)
+        }
+
+        var launched = false
+        for (action in actions) {
+            try {
+                startActivity(Intent(action))
+                launched = true
+                break
+            } catch (_: ActivityNotFoundException) {
+                // Try next fallback settings screen
+            } catch (_: SecurityException) {
+                // Restricted OEM settings activity, try next fallback
+            } catch (_: Exception) {
+                // Try next fallback
+            }
+        }
+
+        if (!launched) {
+            isOpeningNetworkSettings = false
+            hasPausedOrLostFocusForNetworkSettings = false
+            if (examPinningController.isPinned) {
+                examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+            }
+            showToast(R.string.msg_settings_not_available)
+        }
+    }
+
+    private fun reconnectDanMuatUlang() {
+        isOpeningNetworkSettings = false
+        hasPausedOrLostFocusForNetworkSettings = false
+        refreshNetworkDisplay()
+        if (!apakahAdaInternet()) {
+            showToast(R.string.msg_internet_still_offline)
+            updateReconnectNetworkCard()
+            return
+        }
+
+        isModeReconnect = false
+        needReloadAfterUnlock = false
+        layoutReconnect.visibility = View.GONE
+        layoutBlokir.visibility = View.GONE
+        layoutWebView.visibility = View.VISIBLE
+
+        mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
+        if (examPinningController.isPinned) {
+            examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+            headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
+        } else {
+            headerControlHelper.applyHeaderLayout(
+                headerContainer = headerContainer,
+                layoutWebView = layoutWebView,
+                isPinned = false,
+                statusBarTopInsetPx = currentStatusBarInsetTop
+            )
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
+
+        val targetUrl = ExamSecurityHelper.resolveReloadTargetUrl(
+            currentUrl = webView.url,
+            pageTitle = webView.title,
+            lastLoadedUrl = urlTerakhirDimuat,
+            defaultPortalUrl = getEffectiveCbtPortalUrl()
+        )
+        loadExamPortalFresh(targetUrl)
+        kembalikanFokusKeWebView()
+        syncDeviceStatusWithServer(showUserFeedback = false)
+        checkEnvironmentSecurityNow()
     }
 
     private fun showJsAlertDialog(message: String?, result: JsResult) {
@@ -1064,6 +1445,7 @@ class MainActivity : AppCompatActivity() {
             examPinningController.isAntiCheatActive &&
             !isProsesKeluarResmi &&
             !isSedangBukaBlokir &&
+            !isOpeningNetworkSettings &&
             openWebDialogCount == 0
     }
 
@@ -1086,6 +1468,7 @@ class MainActivity : AppCompatActivity() {
         volumeDownDoublePressDetector.reset()
 
         layoutWebView.visibility = View.GONE
+        layoutReconnect.visibility = View.GONE
         layoutBlokir.visibility = View.VISIBLE
         ViewCompat.requestApplyInsets(rootContainer)
         pemicuLayarDanKeyboard(etPasswordBuka)
@@ -1102,6 +1485,20 @@ class MainActivity : AppCompatActivity() {
         volumeDownTriplePressDetector.reset()
 
         layoutBlokir.visibility = View.GONE
+        if (isModeReconnect) {
+            layoutWebView.visibility = View.GONE
+            layoutReconnect.visibility = View.VISIBLE
+            if (repinIfNeeded && examPinningController.isPinned) {
+                examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+            }
+            refreshNetworkDisplay()
+            updateReconnectNetworkCard()
+            ViewCompat.requestApplyInsets(rootContainer)
+            mainHandler.postDelayed(clearUnlockGraceRunnable, UNLOCK_GRACE_PERIOD_MS)
+            return
+        }
+
+        layoutReconnect.visibility = View.GONE
         layoutWebView.visibility = View.VISIBLE
 
         if (repinIfNeeded && examPinningController.isPinned) {
@@ -1120,7 +1517,12 @@ class MainActivity : AppCompatActivity() {
 
         if (needReloadAfterUnlock) {
             needReloadAfterUnlock = false
-            val target = urlTerakhirDimuat.ifBlank { getString(R.string.url_cbt_default) }
+            val target = ExamSecurityHelper.resolveReloadTargetUrl(
+                currentUrl = webView.url,
+                pageTitle = webView.title,
+                lastLoadedUrl = urlTerakhirDimuat,
+                defaultPortalUrl = getEffectiveCbtPortalUrl()
+            )
             loadExamPortalFresh(target)
         }
 
@@ -1137,7 +1539,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun verifikasiPasswordDatabase(inputPassword: String) {
-        val url = getString(R.string.url_cek_token_server)
+        val url = getEffectiveSupervisorTokenUrl()
         btnBukaBlokir.isEnabled = false
 
         val request = object : StringRequest(
@@ -1181,6 +1583,9 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(clearUnlockGraceRunnable)
             isProsesKeluarResmi = true
             isUjianAktif = false
+            isModeReconnect = false
+            isOpeningNetworkSettings = false
+            hasPausedOrLostFocusForNetworkSettings = false
             examPinningController.releaseForOfficialExit(this, activeDialogs)
             finishAffinity()
             return
@@ -1190,7 +1595,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ambilTokenDariDatabase() {
-        val url = "${getString(R.string.url_cek_token_server)}?action=get_token"
+        val url = "${getEffectiveSupervisorTokenUrl()}?action=get_token"
         val request = StringRequest(
             Request.Method.GET,
             url,
@@ -1379,6 +1784,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isOpeningNetworkSettings && hasPausedOrLostFocusForNetworkSettings) {
+            isOpeningNetworkSettings = false
+            hasPausedOrLostFocusForNetworkSettings = false
+            mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
+        }
+
         updateClockDisplay()
         refreshBatteryDisplay()
         refreshNetworkDisplay()
@@ -1386,7 +1797,17 @@ class MainActivity : AppCompatActivity() {
         refreshActivationUiState()
         syncDeviceStatusWithServer(showUserFeedback = false)
 
-        if (examPinningController.isPinned) {
+        val pendingApk = pendingUpdateApkFile
+        if (!isUjianAktif && pendingApk != null && pendingApk.exists() && inAppApkUpdater.canRequestPackageInstalls()) {
+            pendingUpdateApkFile = null
+            if (!inAppApkUpdater.launchApkInstaller(this, pendingApk)) {
+                showToast(R.string.update_install_failed)
+            }
+        } else if (!isUjianAktif) {
+            fetchRemoteConfigFromServer(promptIfAvailable = true)
+        }
+
+        if (examPinningController.isPinned && !isOpeningNetworkSettings) {
             examPinningController.ensurePinnedIfRequired(this, activeDialogs)
             headerControlHelper.restoreHeaderForPinnedMode(headerContainer, layoutWebView)
         }
@@ -1396,6 +1817,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (isOpeningNetworkSettings) {
+            hasPausedOrLostFocusForNetworkSettings = true
+        }
         if (shouldEnforceAntiCheat()) {
             if (!isBlokirTerbuka()) {
                 tampilkanLayarBlokir(
@@ -1425,10 +1849,23 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            if (isOpeningNetworkSettings && hasPausedOrLostFocusForNetworkSettings) {
+                isOpeningNetworkSettings = false
+                hasPausedOrLostFocusForNetworkSettings = false
+                mulaiJedaAmanTransisi(UNLOCK_GRACE_PERIOD_MS)
+                refreshNetworkDisplay()
+                if (examPinningController.isPinned) {
+                    examPinningController.ensurePinnedIfRequired(this, activeDialogs)
+                }
+            }
             if (examPinningController.isPinned) {
                 examPinningController.enableImmersiveMode(window)
             }
             return
+        }
+
+        if (isOpeningNetworkSettings) {
+            hasPausedOrLostFocusForNetworkSettings = true
         }
 
         if (shouldEnforceAntiCheat() && !isBlokirTerbuka()) {
@@ -1449,6 +1886,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         requestQueue.cancelAll(TOKEN_REQUEST_TAG)
         requestQueue.cancelAll(ACTIVATION_REQUEST_TAG)
+        requestQueue.cancelAll(REMOTE_CONFIG_REQUEST_TAG)
+        dismissActiveUpdateDialog()
+        inAppApkUpdater.shutdown()
         mainHandler.removeCallbacksAndMessages(null)
         activeDialogs.toList().forEach { dialog ->
             try {
@@ -1584,18 +2024,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyNetworkState(state: DeviceTelemetryHelper.NetworkState) {
         isCurrentNetworkConnected = state.isConnected
+        lastNetworkLabel = state.label
         tvNetworkStatus.text = state.label
         val colorRes = if (state.isConnected) R.color.cbt_green else R.color.cbt_red
         tvNetworkStatus.setTextColor(ContextCompat.getColor(this, colorRes))
 
         if (!state.isConnected) {
+            lastNetworkSpeedText = ""
             tvNetworkSpeed.visibility = View.GONE
         } else {
+            if (lastNetworkSpeedText.isEmpty()) {
+                lastNetworkSpeedText = "0 B/s"
+            }
             if (tvNetworkSpeed.visibility != View.VISIBLE) {
-                tvNetworkSpeed.text = "0 B/s"
+                tvNetworkSpeed.text = lastNetworkSpeedText
                 tvNetworkSpeed.visibility = View.VISIBLE
             }
         }
+
+        updateReconnectNetworkCard()
     }
 
     private fun readTotalTrafficBytes(): Long {
@@ -1606,7 +2053,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateNetworkSpeedDisplay() {
         if (!isCurrentNetworkConnected) {
+            lastNetworkSpeedText = ""
             tvNetworkSpeed.visibility = View.GONE
+            updateReconnectNetworkCard()
             return
         }
 
@@ -1627,14 +2076,350 @@ class MainActivity : AppCompatActivity() {
 
         lastTrafficSampleBytes = currentBytes
         lastTrafficSampleAtMs = nowMs
+        lastNetworkSpeedText = speedText
 
         tvNetworkSpeed.text = speedText
         tvNetworkSpeed.visibility = View.VISIBLE
+        updateReconnectNetworkCard()
+    }
+
+    private fun updateReconnectNetworkCard() {
+        if (!::tvReconnectNetworkBadge.isInitialized) return
+
+        if (isCurrentNetworkConnected) {
+            val badgeText = if (lastNetworkSpeedText.isNotEmpty()) {
+                "$lastNetworkLabel \u2022 $lastNetworkSpeedText"
+            } else {
+                lastNetworkLabel
+            }
+            tvReconnectNetworkBadge.text = badgeText
+            tvReconnectNetworkBadge.setTextColor(ContextCompat.getColor(this, R.color.cbt_green))
+            tvReconnectNetworkHint.setText(R.string.reconnect_hint_ready)
+            tvReconnectNetworkHint.setTextColor(ContextCompat.getColor(this, R.color.cbt_green))
+            btnReconnect.alpha = 1.0f
+        } else {
+            tvReconnectNetworkBadge.text = lastNetworkLabel
+            tvReconnectNetworkBadge.setTextColor(ContextCompat.getColor(this, R.color.cbt_red))
+            tvReconnectNetworkHint.setText(R.string.reconnect_hint_offline)
+            tvReconnectNetworkHint.setTextColor(ContextCompat.getColor(this, R.color.cbt_reconnect_text))
+            btnReconnect.alpha = 1.0f
+        }
     }
 
     private fun resolveFallbackStatusBarHeight(): Int {
         val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (resId > 0) resources.getDimensionPixelSize(resId) else 0
+    }
+
+    private fun getEffectiveCbtPortalUrl(): String {
+        val fallback = getString(R.string.url_cbt_default)
+        return AppRemoteConfigClient.resolveEffectiveUrl(currentRemoteConfig?.cbtPortalUrl, fallback)
+    }
+
+    private fun getEffectiveSupervisorTokenUrl(): String {
+        val fallback = getString(R.string.url_cek_token_server)
+        return AppRemoteConfigClient.resolveEffectiveUrl(currentRemoteConfig?.supervisorTokenUrl, fallback)
+    }
+
+    private fun resolveAppVersionCode(): Long {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            PackageInfoCompat.getLongVersionCode(info)
+        } catch (_: Exception) {
+            1L
+        }
+    }
+
+    private fun loadCachedRemoteConfig() {
+        val cached = remoteConfigStore.load(
+            fallbackCbtUrl = getString(R.string.url_cbt_default),
+            fallbackTokenUrl = getString(R.string.url_cek_token_server),
+            fallbackMaintenanceMessage = getString(R.string.maintenance_default_message)
+        )
+        currentRemoteConfig = cached
+        applyRemoteConfigUi()
+        if (resolveAppVersionCode() >= cached.latestVersionCode) {
+            inAppApkUpdater.cleanupOldApks()
+        }
+    }
+
+    private fun applyRemoteConfigUi() {
+        if (!::tvRemoteAnnouncement.isInitialized) return
+        val note = currentRemoteConfig?.announcementText?.trim().orEmpty()
+        if (note.isNotEmpty()) {
+            tvRemoteAnnouncement.text = note
+            tvRemoteAnnouncement.visibility = View.VISIBLE
+        } else {
+            tvRemoteAnnouncement.visibility = View.GONE
+        }
+    }
+
+    private fun fetchRemoteConfigFromServer(promptIfAvailable: Boolean) {
+        if (isFetchingRemoteConfig) return
+        if (!apakahAdaInternet()) return
+        isFetchingRemoteConfig = true
+
+        val supabaseUrl = getString(R.string.supabase_url)
+        val publishableKey = getString(R.string.supabase_publishable_key)
+        val rpcUrl = AppRemoteConfigClient.buildGetConfigRpcUrl(supabaseUrl)
+        val fallbackCbt = getString(R.string.url_cbt_default)
+        val fallbackToken = getString(R.string.url_cek_token_server)
+        val fallbackMaint = getString(R.string.maintenance_default_message)
+
+        val request = object : StringRequest(
+            Request.Method.POST,
+            rpcUrl,
+            { response ->
+                isFetchingRemoteConfig = false
+                val parsed = AppRemoteConfigClient.parseRemoteConfigResponse(
+                    rawResponse = response,
+                    fallbackCbtUrl = fallbackCbt,
+                    fallbackTokenUrl = fallbackToken,
+                    fallbackMaintenanceMessage = fallbackMaint
+                )
+                if (parsed != null) {
+                    currentRemoteConfig = parsed
+                    remoteConfigStore.save(parsed)
+                    applyRemoteConfigUi()
+
+                    val installedCode = resolveAppVersionCode()
+                    if (installedCode >= parsed.latestVersionCode) {
+                        inAppApkUpdater.cleanupOldApks()
+                    } else if (promptIfAvailable && !isUjianAktif && !isFinishing && !isDestroyed) {
+                        maybeShowUpdateDialog(parsed, ignoreOptionalDismiss = false)
+                    }
+                }
+            },
+            {
+                isFetchingRemoteConfig = false
+            }
+        ) {
+            override fun getHeaders(): MutableMap<String, String> {
+                return hashMapOf(
+                    "apikey" to publishableKey,
+                    "Accept" to "application/json"
+                )
+            }
+
+            override fun getBodyContentType(): String = "application/json; charset=utf-8"
+
+            override fun getBody(): ByteArray = "{}".toByteArray(Charsets.UTF_8)
+        }
+
+        request.setShouldCache(false)
+        request.tag = REMOTE_CONFIG_REQUEST_TAG
+        requestQueue.add(request)
+    }
+
+    private fun maybeShowUpdateDialog(
+        config: AppRemoteConfigClient.RemoteConfig,
+        ignoreOptionalDismiss: Boolean
+    ): Boolean {
+        val installedCode = resolveAppVersionCode()
+        val req = AppRemoteConfigClient.evaluateUpdateRequirement(installedCode, config)
+        if (req == AppRemoteConfigClient.UpdateRequirement.NONE) return false
+        if (req == AppRemoteConfigClient.UpdateRequirement.OPTIONAL &&
+            !ignoreOptionalDismiss &&
+            dismissedOptionalUpdateVersionCode == config.latestVersionCode
+        ) {
+            return false
+        }
+        if (inAppApkUpdater.isDownloading()) return true
+        if (activeUpdateDialog?.isShowing == true) return true
+
+        val isRequired = req == AppRemoteConfigClient.UpdateRequirement.REQUIRED
+        val title = getString(
+            if (isRequired) R.string.update_title_required else R.string.update_title_optional,
+            config.latestVersionName
+        )
+        val installedName = resolveAppVersionName()
+        val msgBuilder = StringBuilder().apply {
+            append("Versi terpasang: v$installedName (build $installedCode)\n")
+            append("Versi terbaru: v${config.latestVersionName} (build ${config.latestVersionCode})")
+            if (config.releaseNotes.isNotEmpty()) {
+                append("\n\nCatatan update:\n${config.releaseNotes}")
+            }
+            append("\n\n")
+            append(getString(R.string.update_note_inplace))
+        }
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(msgBuilder.toString())
+            .setCancelable(!isRequired)
+            .setPositiveButton(R.string.update_btn_now) { _, _ ->
+                startInAppApkDownload(config, isRequired)
+            }
+        if (!isRequired) {
+            builder.setNegativeButton(R.string.update_btn_later) { _, _ ->
+                dismissedOptionalUpdateVersionCode = config.latestVersionCode
+            }
+        }
+        val dialog = builder.create()
+        activeUpdateDialog = dialog
+        dialog.show()
+        return true
+    }
+
+    private fun startInAppApkDownload(
+        config: AppRemoteConfigClient.RemoteConfig,
+        isRequired: Boolean
+    ) {
+        dismissActiveUpdateDialog()
+        val density = resources.displayMetrics.density
+        val pad = (20f * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (14f * density).toInt(), pad, (8f * density).toInt())
+        }
+        val statusView = TextView(this).apply {
+            text = getString(R.string.update_downloading_wait)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cbt_text_secondary))
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (12f * density).toInt()
+            }
+        }
+        container.addView(statusView)
+        container.addView(bar)
+
+        val progressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.update_downloading_title, config.latestVersionName))
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton(R.string.dialog_cancel) { _, _ ->
+                inAppApkUpdater.cancelDownload()
+            }
+            .create()
+        activeUpdateDialog = progressDialog
+        progressDialog.show()
+
+        inAppApkUpdater.startDownload(
+            apkUrl = config.apkDownloadUrl,
+            targetVersionCode = config.latestVersionCode,
+            listener = object : InAppApkUpdater.DownloadListener {
+                override fun onProgress(downloadedBytes: Long, totalBytes: Long, percent: Int) {
+                    if (isFinishing || isDestroyed) return
+                    val downStr = AppRemoteConfigClient.formatByteSize(downloadedBytes)
+                    if (percent >= 0 && totalBytes > 0L) {
+                        bar.isIndeterminate = false
+                        bar.progress = percent
+                        val totalStr = AppRemoteConfigClient.formatByteSize(totalBytes)
+                        statusView.text = "$percent% ($downStr / $totalStr)"
+                    } else {
+                        bar.isIndeterminate = true
+                        statusView.text = "Mengunduh... $downStr"
+                    }
+                }
+
+                override fun onSuccess(apkFile: File) {
+                    if (isFinishing || isDestroyed) return
+                    dismissActiveUpdateDialog()
+                    installDownloadedApkOrAskPermission(apkFile, config)
+                }
+
+                override fun onCancelled() {
+                    if (isFinishing || isDestroyed) return
+                    dismissActiveUpdateDialog()
+                    showToast(R.string.update_cancelled)
+                    if (isRequired) {
+                        maybeShowUpdateDialog(config, ignoreOptionalDismiss = true)
+                    }
+                }
+
+                override fun onError(message: String) {
+                    if (isFinishing || isDestroyed) return
+                    dismissActiveUpdateDialog()
+                    val errDialog = MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.update_error_title)
+                        .setMessage(message)
+                        .setCancelable(!isRequired)
+                        .setPositiveButton(R.string.update_btn_now) { _, _ ->
+                            startInAppApkDownload(config, isRequired)
+                        }
+                        .setNeutralButton(R.string.update_btn_open_browser) { _, _ ->
+                            openExternalUrlSafe(config.apkDownloadUrl)
+                        }
+                        .apply {
+                            if (!isRequired) {
+                                setNegativeButton(R.string.dialog_cancel, null)
+                            }
+                        }
+                        .create()
+                    activeUpdateDialog = errDialog
+                    errDialog.show()
+                }
+            }
+        )
+    }
+
+    private fun installDownloadedApkOrAskPermission(
+        apkFile: File,
+        config: AppRemoteConfigClient.RemoteConfig
+    ) {
+        if (!inAppApkUpdater.canRequestPackageInstalls()) {
+            pendingUpdateApkFile = apkFile
+            val permDialog = MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.update_permission_title)
+                .setMessage(R.string.update_permission_message)
+                .setPositiveButton(R.string.update_btn_open_settings) { _, _ ->
+                    if (!inAppApkUpdater.openUnknownSourcesSettings(this)) {
+                        showToast(R.string.update_install_failed)
+                    }
+                }
+                .setNegativeButton(R.string.dialog_cancel) { _, _ ->
+                    pendingUpdateApkFile = null
+                }
+                .create()
+            activeUpdateDialog = permDialog
+            permDialog.show()
+            return
+        }
+
+        pendingUpdateApkFile = null
+        if (!inAppApkUpdater.launchApkInstaller(this, apkFile)) {
+            showToast(R.string.update_install_failed)
+            openExternalUrlSafe(config.apkDownloadUrl)
+        }
+    }
+
+    private fun showMaintenanceDialog(message: String) {
+        if (isFinishing || isDestroyed) return
+        dismissActiveUpdateDialog()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.maintenance_title)
+            .setMessage(message.ifBlank { getString(R.string.maintenance_default_message) })
+            .setPositiveButton(R.string.dialog_ok, null)
+            .create()
+        activeUpdateDialog = dialog
+        dialog.show()
+    }
+
+    private fun openExternalUrlSafe(url: String) {
+        if (!AppRemoteConfigClient.isSafeHttpUrl(url)) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            showToast(R.string.update_install_failed)
+        }
+    }
+
+    private fun dismissActiveUpdateDialog() {
+        try {
+            if (activeUpdateDialog?.isShowing == true) {
+                activeUpdateDialog?.dismiss()
+            }
+        } catch (_: Exception) {
+            // Ignore window teardown errors
+        }
+        activeUpdateDialog = null
     }
 
     private fun showToast(resId: Int) {
@@ -1646,9 +2431,11 @@ class MainActivity : AppCompatActivity() {
         private const val MODE_KELUAR_APLIKASI = "KELUAR_APLIKASI"
         private const val TOKEN_REQUEST_TAG = "CBT_SUPERVISOR_TOKEN_REQ"
         private const val ACTIVATION_REQUEST_TAG = "CBT_DEVICE_ACTIVATION_REQ"
+        private const val REMOTE_CONFIG_REQUEST_TAG = "CBT_REMOTE_CONFIG_REQ"
         private const val UNLOCK_GRACE_PERIOD_MS = 1000L
         private const val VERIFIED_POPUP_DURATION_MS = 3000L
         private const val NETWORK_SPEED_INTERVAL_MS = 1000L
+        private const val PULL_REFRESH_TIMEOUT_MS = 8000L
 
         val ANTI_CACHE_HEADERS: Map<String, String> = mapOf(
             "Cache-Control" to "no-cache, no-store, must-revalidate",
