@@ -3,235 +3,439 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Panel Admin — Monitor Token CBT</title>
+  <title>Panel Admin — ExamBrow CBT SMAN 2 Tuban</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="admin-page">
-    <header class="admin-header">
-      <div>
-        <h1>Panel Admin Token Verifikasi Awal</h1>
-        <p style="margin: 4px 0 0; color: #64748b; font-size: 13px;">
-          Kelola kode aktivasi 1x perangkat baru &amp; pantau perangkat yang terdaftar di Supabase.
-        </p>
-      </div>
-      <div class="btn-row">
-        <a href="./index.html" class="btn btn-secondary">Lihat Monitor Publik</a>
-        <button id="btnLogout" class="btn btn-danger hidden" type="button">Keluar</button>
+  <div class="admin-shell">
+    <header class="site-topbar">
+      <div class="site-topbar-inner">
+        <a href="./admin.html" class="brand-lockup">
+          <img src="./logo.png" alt="Logo SMAN 2 Tuban" class="brand-logo" />
+          <div>
+            <p class="brand-title">ExamBrow Admin</p>
+            <p class="brand-sub">SMAN 2 Tuban • Supabase Console</p>
+          </div>
+        </a>
+
+        <div class="topbar-actions">
+          <a href="./index.html" class="btn btn-secondary btn-sm">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>Monitor Publik</span>
+          </a>
+          <button id="btnLogout" class="btn btn-soft-danger btn-sm hidden" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Keluar</span>
+          </button>
+        </div>
       </div>
     </header>
 
-    <div id="globalAlert" class="alert hidden"></div>
+    <main class="admin-page">
+      <div id="globalAlert" class="alert hidden" role="status" aria-live="polite"></div>
 
-    <!-- Login Card -->
-    <section id="loginCard" class="admin-card">
-      <h2>Login Admin (Supabase Auth)</h2>
-      <p style="margin: 0 0 14px; font-size: 13px; color: #64748b;">
-        Masuk menggunakan akun admin yang dibuat di Supabase Authentication (JWT diverifikasi melalui JWKS).
-      </p>
-      <form id="loginForm">
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="loginEmail">Email Admin</label>
-            <input id="loginEmail" class="input-field" type="email" required placeholder="admin@sman2tuban.sch.id" />
+      <!-- Login Card -->
+      <section id="loginCard" class="login-wrapper">
+        <div class="login-card">
+          <div class="login-brand-center">
+            <img src="./logo.png" alt="Logo SMAN 2 Tuban" class="login-logo" />
+            <h2>Login Administrator</h2>
+            <p>Masuk dengan akun admin Supabase Auth (JWKS) untuk mengelola token, perangkat, dan update aplikasi.</p>
           </div>
-          <div class="form-group">
-            <label for="loginPassword">Password</label>
-            <input id="loginPassword" class="input-field" type="password" required placeholder="Password akun Supabase" />
-          </div>
-        </div>
-        <button id="btnLoginSubmit" class="btn btn-primary" type="submit">Masuk Panel Admin</button>
-      </form>
-    </section>
 
-    <!-- Dashboard (Authenticated Only) -->
-    <div id="dashboardSection" class="hidden">
-      <section class="admin-card">
-        <h2>Token Verifikasi Awal Aktif</h2>
-        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 18px;">
-          <div id="adminTokenPreview" class="token-box" style="min-height: 64px; font-size: 30px; padding: 12px 24px;">
-            -----
-          </div>
-          <div>
-            <div id="adminTokenStatusBadge" class="badge badge-active">AKTIF</div>
-            <div id="adminTokenUpdated" style="margin-top: 6px; font-size: 12px; color: #64748b;"></div>
-          </div>
-        </div>
-
-        <form id="tokenForm">
-          <div class="form-grid">
+          <form id="loginForm">
             <div class="form-group">
-              <label for="inputNewToken">Kode Verifikasi Baru</label>
-              <input id="inputNewToken" class="input-field" type="text" maxlength="16" required
-                     placeholder="Misal: VHW4F" style="text-transform: uppercase; font-weight: 700; letter-spacing: 2px;" />
+              <label for="loginEmail">Email Admin</label>
+              <input id="loginEmail" class="input-field" type="email" autocomplete="username" required
+                     placeholder="admin@sman2tuban.sch.id" />
             </div>
-            <div class="form-group">
-              <label for="inputIntervalSeconds">Detik Reset Otomatis (3 – 86400 detik)</label>
-              <div style="display: flex; gap: 8px; align-items: center;">
-                <input id="inputIntervalSeconds" class="input-field" type="number" min="3" max="86400" step="1"
-                       value="10" required style="max-width: 130px; font-weight: 700;" />
-                <div class="btn-row" style="gap: 6px;">
-                  <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="10">10d</button>
-                  <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="30">30d</button>
-                  <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="60">60d</button>
-                  <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="300">5m</button>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+              <label for="loginPassword">Password</label>
+              <div class="input-with-action">
+                <input id="loginPassword" class="input-field" type="password" autocomplete="current-password" required
+                       placeholder="Masukkan password admin" />
+                <button id="btnTogglePassword" class="input-eye-btn" type="button" title="Tampilkan / sembunyikan password" aria-label="Tampilkan atau sembunyikan password">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <button id="btnLoginSubmit" class="btn btn-primary btn-full" type="submit">
+              Masuk Panel Admin
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Authenticated Dashboard -->
+      <div id="dashboardSection" class="hidden">
+        <!-- KPI Summary Strip -->
+        <section class="kpi-grid" aria-label="Ringkasan Sistem">
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Token Aktif</div>
+              <div id="kpiTokenValue" class="kpi-value mono">-----</div>
+              <div id="kpiTokenSub" class="kpi-sub">Memuat...</div>
+            </div>
+            <div class="kpi-icon green" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Perangkat Aktif</div>
+              <div id="kpiActiveDevices" class="kpi-value">0</div>
+              <div class="kpi-sub">Terverifikasi permanen</div>
+            </div>
+            <div class="kpi-icon teal" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                <line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Diblokir</div>
+              <div id="kpiRevokedDevices" class="kpi-value">0</div>
+              <div class="kpi-sub">Akses terkunci real-time</div>
+            </div>
+            <div class="kpi-icon red" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Versi APK</div>
+              <div id="kpiAppVersion" class="kpi-value">v1.0</div>
+              <div id="kpiAppVersionSub" class="kpi-sub">Build 1 • Normal</div>
+            </div>
+            <div class="kpi-icon blue" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section Navigation Tabs -->
+        <nav class="admin-tabs" aria-label="Navigasi Bagian Admin">
+          <button type="button" class="tab-btn is-active" data-tab="all">Semua Bagian</button>
+          <button type="button" class="tab-btn" data-tab="token">Token Aktivasi</button>
+          <button type="button" class="tab-btn" data-tab="config">Update &amp; Config</button>
+          <button type="button" class="tab-btn" data-tab="devices">Perangkat</button>
+        </nav>
+
+        <!-- Card 1: Token Verifikasi Awal -->
+        <section class="admin-card" data-section="token">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon" aria-hidden="true">
+                <svg class="icon icon-lg" viewBox="0 0 24 24">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+              </div>
+              <div>
+                <h2>Token Verifikasi Awal Aktif</h2>
+                <p class="card-desc">Kelola kode aktivasi 1× perangkat baru dan interval rotasi otomatis.</p>
+              </div>
+            </div>
+            <span id="adminTokenStatusBadge" class="badge badge-active">AKTIF</span>
+          </div>
+
+          <div class="admin-token-hero">
+            <div class="admin-token-hero-left">
+              <div id="adminTokenPreview" class="token-box-admin">-----</div>
+              <div>
+                <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Kode Aktivasi Saat Ini</div>
+                <div id="adminTokenUpdated" class="meta-timestamp">Memuat waktu pembaruan...</div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button id="btnCopyAdminToken" class="btn btn-secondary btn-sm" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span>Salin</span>
+              </button>
+              <button id="btnForceRotateNow" class="btn btn-secondary btn-sm" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>Acak Sekarang</span>
+              </button>
+            </div>
+          </div>
+
+          <form id="tokenForm">
+            <div class="form-grid token-form-grid">
+              <div class="form-group">
+                <label for="inputNewToken">Kode Verifikasi Baru</label>
+                <input id="inputNewToken" class="input-field input-token" type="text" maxlength="16" required
+                       placeholder="Misal: VHW4F" />
+              </div>
+
+              <div class="form-group">
+                <label for="inputIntervalSeconds">Detik Reset Otomatis (3 – 86400 detik)</label>
+                <div class="interval-row">
+                  <input id="inputIntervalSeconds" class="input-field interval-input" type="number" min="3" max="86400" step="1"
+                         value="10" required />
+                  <div class="btn-row" style="gap: 5px;">
+                    <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="10">10d</button>
+                    <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="30">30d</button>
+                    <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="60">60d</button>
+                    <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="300">5m</button>
+                    <button type="button" class="btn btn-secondary btn-sm interval-preset" data-sec="900">15m</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="inputTokenNote">Catatan (Opsional)</label>
+                <input id="inputTokenNote" class="input-field" type="text" placeholder="Misal: Token PTS Sesi 1" />
+              </div>
+            </div>
+
+            <label class="switch-row" for="chkAutoRotate">
+              <input id="chkAutoRotate" class="switch-control" type="checkbox" checked />
+              <span class="switch-text">
+                <strong>Auto-rotasi token random</strong> — otomatis mengacak kode sesuai detik reset di atas
+              </span>
+            </label>
+
+            <div class="btn-row">
+              <button id="btnSaveToken" class="btn btn-primary" type="submit">Simpan Pengaturan Token</button>
+              <button id="btnGenerateToken" class="btn btn-secondary" type="button">Isi Kode Acak</button>
+              <button id="btnTogglePause" class="btn btn-soft-danger btn-push-end" type="button">
+                Jeda / Nonaktifkan Verifikasi
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Card 2: In-App Update & Remote Config -->
+        <section class="admin-card" data-section="config">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon blue" aria-hidden="true">
+                <svg class="icon icon-lg" viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              </div>
+              <div>
+                <h2>Update Aplikasi (In-App) &amp; Remote Config</h2>
+                <p class="card-desc">
+                  Dorong rilis APK agar siswa langsung klik <strong>Update</strong> (timpa tanpa uninstall), atau ubah URL/pengumuman secara instan.
+                </p>
+              </div>
+            </div>
+            <div style="text-align: right;">
+              <span id="remoteConfigBadge" class="badge badge-active">v1.0 (build 1)</span>
+              <div id="remoteConfigUpdated" class="meta-timestamp"></div>
+            </div>
+          </div>
+
+          <form id="remoteConfigForm">
+            <div class="subpanel-grid">
+              <!-- Subpanel A: Rilis APK -->
+              <div class="subpanel">
+                <h3 class="subpanel-title">
+                  <span>Rilis Update APK</span>
+                  <span class="pill-tag">In-Place Update</span>
+                </h3>
+
+                <div class="form-grid-3" style="margin-bottom: 14px;">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="inputLatestVersionCode">Version Code</label>
+                    <input id="inputLatestVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="inputLatestVersionName">Version Name</label>
+                    <input id="inputLatestVersionName" class="input-field" type="text" maxlength="24" value="1.0" required />
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="inputMinVersionCode">Min. Wajib</label>
+                    <input id="inputMinVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="inputApkDownloadUrl">URL Download APK Langsung (.apk / GitHub Releases)</label>
+                  <input id="inputApkDownloadUrl" class="input-field" type="url"
+                         placeholder="https://github.com/.../releases/download/v1.1/ExamBrow-v1.1.apk" />
+                </div>
+
+                <div class="form-group">
+                  <label for="inputReleaseNotes">Catatan Update (tampil di HP siswa)</label>
+                  <input id="inputReleaseNotes" class="input-field" type="text"
+                         placeholder="Perbaikan tampilan &amp; fitur reconnect jaringan" />
+                </div>
+
+                <label class="switch-row danger-tint" for="chkForceUpdate" style="margin-bottom: 0;">
+                  <input id="chkForceUpdate" class="switch-control is-danger" type="checkbox" />
+                  <span class="switch-text">
+                    <strong>Wajib Update (Force Update)</strong> — tahan tombol START sampai APK diperbarui
+                  </span>
+                </label>
+              </div>
+
+              <!-- Subpanel B: Remote Config Instan -->
+              <div class="subpanel">
+                <h3 class="subpanel-title">
+                  <span>Remote Config Instan</span>
+                  <span class="pill-tag instant">Tanpa APK</span>
+                </h3>
+
+                <div class="form-group">
+                  <label for="inputCbtPortalUrl">URL Portal CBT</label>
+                  <input id="inputCbtPortalUrl" class="input-field" type="url"
+                         value="http://cbt1.sman2tuban.sch.id" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="inputSupervisorTokenUrl">URL Server Token Pengawas</label>
+                  <input id="inputSupervisorTokenUrl" class="input-field" type="url"
+                         value="http://piket.sman2tuban.sch.id/cbt/cek_token.php" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="inputAnnouncementText">Pengumuman Layar Awal (kosong = tampilan polos asli)</label>
+                  <input id="inputAnnouncementText" class="input-field" type="text"
+                         placeholder="Kosongkan jika tidak ada pengumuman" />
+                </div>
+
+                <div class="form-group">
+                  <label for="inputMaintenanceMessage">Pesan Mode Maintenance</label>
+                  <input id="inputMaintenanceMessage" class="input-field" type="text"
+                         value="Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas." />
+                </div>
+
+                <label class="switch-row danger-tint" for="chkMaintenanceMode" style="margin-bottom: 0;">
+                  <input id="chkMaintenanceMode" class="switch-control is-danger" type="checkbox" />
+                  <span class="switch-text">
+                    <strong>Mode Maintenance</strong> — kunci tombol START sementara di semua HP
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button id="btnSaveRemoteConfig" class="btn btn-primary" type="submit">
+                Simpan Update &amp; Remote Config
+              </button>
+              <button id="btnReloadRemoteConfig" class="btn btn-secondary" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>Muat Ulang Config</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Card 3: Perangkat Teraktivasi -->
+        <section class="admin-card" data-section="devices">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon slate" aria-hidden="true">
+                <svg class="icon icon-lg" viewBox="0 0 24 24">
+                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
+                </svg>
+              </div>
+              <div>
+                <h2>Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
+                <div class="btn-row" style="margin-top: 6px; gap: 6px;">
+                  <span class="badge badge-active">Aktif: <strong id="countActiveDevices">0</strong></span>
+                  <span class="badge badge-revoked">Diblokir: <strong id="countRevokedDevices">0</strong></span>
                 </div>
               </div>
             </div>
-            <div class="form-group">
-              <label for="inputTokenNote">Catatan (Opsional)</label>
-              <input id="inputTokenNote" class="input-field" type="text" placeholder="Misal: Token PTS Sesi 1" />
+
+            <div class="devices-toolbar">
+              <select id="deviceStatusFilter" class="input-field" style="width: 150px;" aria-label="Filter status perangkat">
+                <option value="all">Semua Status</option>
+                <option value="active">Terverifikasi</option>
+                <option value="revoked">Diblokir</option>
+              </select>
+
+              <div class="search-box">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model / Label..." style="width: 220px;" />
+              </div>
+
+              <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>Refresh</span>
+              </button>
             </div>
           </div>
 
-          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
-            <input id="chkAutoRotate" type="checkbox" checked style="width: 16px; height: 16px;" />
-            <label for="chkAutoRotate" style="margin: 0; cursor: pointer;">
-              Auto-rotasi token random otomatis sesuai detik reset di atas
-            </label>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Device ID</th>
+                  <th>Model &amp; Label</th>
+                  <th>Token</th>
+                  <th>Waktu Aktivasi</th>
+                  <th>Terakhir Aktif</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="devicesTableBody">
+                <tr><td colspan="7" class="empty-cell">Memuat daftar perangkat...</td></tr>
+              </tbody>
+            </table>
           </div>
+        </section>
+      </div>
+    </main>
 
-          <div class="btn-row">
-            <button id="btnForceRotateNow" class="btn btn-secondary" type="button">↻ Refresh / Acak Token Sekarang</button>
-            <button id="btnGenerateToken" class="btn btn-secondary" type="button">Isi Kode Acak</button>
-            <button id="btnSaveToken" class="btn btn-primary" type="submit">Simpan Pengaturan Token</button>
-            <button id="btnTogglePause" class="btn btn-danger" type="button">Jeda / Nonaktifkan Verifikasi</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="admin-card">
-        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
-          <div>
-            <h2 style="margin: 0;">Update Aplikasi (In-App) &amp; Remote Config</h2>
-            <p style="margin: 4px 0 0; font-size: 12px; color: #64748b;">
-              Rilis APK baru agar siswa cukup klik <strong>Update</strong> (timpa langsung tanpa uninstall), atau ubah URL/pengumuman secara instan tanpa install APK.
-            </p>
-          </div>
-          <div style="text-align: right;">
-            <span id="remoteConfigBadge" class="badge badge-active">v1.0 (build 1)</span>
-            <div id="remoteConfigUpdated" style="margin-top: 4px; font-size: 11px; color: #64748b;"></div>
-          </div>
-        </div>
-
-        <form id="remoteConfigForm">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="inputLatestVersionCode">Version Code Terbaru (naikkan tiap rilis: 1, 2, 3...)</label>
-              <input id="inputLatestVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
-            </div>
-            <div class="form-group">
-              <label for="inputLatestVersionName">Version Name (misal: 1.0, 1.1)</label>
-              <input id="inputLatestVersionName" class="input-field" type="text" maxlength="24" value="1.0" required />
-            </div>
-            <div class="form-group">
-              <label for="inputMinVersionCode">Min. Version Code Wajib</label>
-              <input id="inputMinVersionCode" class="input-field" type="number" min="1" step="1" value="1" required />
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="inputApkDownloadUrl">URL Download APK Langsung (misal: GitHub Releases .apk)</label>
-              <input id="inputApkDownloadUrl" class="input-field" type="url"
-                     placeholder="https://github.com/.../releases/download/v1.1/ExamBrow-v1.1.apk" />
-            </div>
-            <div class="form-group">
-              <label for="inputReleaseNotes">Catatan Update (tampil di HP siswa)</label>
-              <input id="inputReleaseNotes" class="input-field" type="text"
-                     placeholder="Perbaikan tampilan &amp; fitur reconnect jaringan" />
-            </div>
-          </div>
-
-          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
-            <input id="chkForceUpdate" type="checkbox" style="width: 16px; height: 16px;" />
-            <label for="chkForceUpdate" style="margin: 0; cursor: pointer;">
-              <strong>Wajib Update (Force Update)</strong> — kunci tombol START sampai siswa memperbarui APK
-            </label>
-          </div>
-
-          <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0;" />
-
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="inputCbtPortalUrl">URL Portal CBT (Instan tanpa update APK)</label>
-              <input id="inputCbtPortalUrl" class="input-field" type="url"
-                     value="http://cbt1.sman2tuban.sch.id" required />
-            </div>
-            <div class="form-group">
-              <label for="inputSupervisorTokenUrl">URL Server Token Pengawas</label>
-              <input id="inputSupervisorTokenUrl" class="input-field" type="url"
-                     value="http://piket.sman2tuban.sch.id/cbt/cek_token.php" required />
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="inputAnnouncementText">Pengumuman Layar Awal (kosongkan agar tampilan polos seperti asli)</label>
-              <input id="inputAnnouncementText" class="input-field" type="text"
-                     placeholder="Kosongkan jika tidak ada pengumuman" />
-            </div>
-            <div class="form-group">
-              <label for="inputMaintenanceMessage">Pesan Mode Maintenance</label>
-              <input id="inputMaintenanceMessage" class="input-field" type="text"
-                     value="Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas." />
-            </div>
-          </div>
-
-          <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px;">
-            <input id="chkMaintenanceMode" type="checkbox" style="width: 16px; height: 16px;" />
-            <label for="chkMaintenanceMode" style="margin: 0; cursor: pointer;">
-              Aktifkan <strong>Mode Maintenance</strong> (tunda tombol START sementara di semua HP)
-            </label>
-          </div>
-
-          <div class="btn-row">
-            <button id="btnSaveRemoteConfig" class="btn btn-primary" type="submit">Simpan Update &amp; Remote Config</button>
-            <button id="btnReloadRemoteConfig" class="btn btn-secondary" type="button">↻ Muat Ulang Config</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="admin-card">
-        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
-          <div>
-            <h2 style="margin: 0;">Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
-            <div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px;">
-              <span class="badge badge-active">Aktif: <strong id="countActiveDevices">0</strong></span>
-              <span class="badge badge-revoked">Diblokir: <strong id="countRevokedDevices">0</strong></span>
-            </div>
-          </div>
-          <div class="btn-row">
-            <select id="deviceStatusFilter" class="input-field" style="width: 150px;">
-              <option value="all">Semua Status</option>
-              <option value="active">Terverifikasi</option>
-              <option value="revoked">Diblokir</option>
-            </select>
-            <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model / Label..." style="width: 210px;" />
-            <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">↻ Refresh Daftar</button>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Device ID</th>
-                <th>Model &amp; Label</th>
-                <th>Token</th>
-                <th>Waktu Aktivasi</th>
-                <th>Terakhir Aktif</th>
-                <th>Status</th>
-                <th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="devicesTableBody">
-              <tr><td colspan="7" style="color: #64748b;">Memuat daftar perangkat...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+    <footer class="monitor-footer">
+      <span>&copy; 2026 ExamBrow Admin Console • SMAN 2 Tuban</span>
+      <span>•</span>
+      <a href="./index.html">Buka Monitor Publik</a>
+    </footer>
   </div>
 
   <script src="./config.js"></script>

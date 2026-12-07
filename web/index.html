@@ -3,40 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Monitor Token CBT</title>
+  <title>Monitor Token CBT — SMAN 2 Tuban</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <main class="monitor-page">
-    <section class="monitor-card" aria-live="polite">
-      <h1 class="monitor-title">TOKEN CBT AKTIF</h1>
-      <p id="monitorSubtitle" class="monitor-subtitle">
-        Halaman otomatis memuat ulang setiap 10 detik untuk memantau perubahan token.
-      </p>
+  <div class="monitor-shell">
+    <header class="site-topbar">
+      <div class="site-topbar-inner">
+        <a href="./index.html" class="brand-lockup">
+          <img src="./logo.png" alt="Logo SMAN 2 Tuban" class="brand-logo" />
+          <div>
+            <p class="brand-title">CBT SMAN 2 Tuban</p>
+            <p class="brand-sub">ExamBrow • Monitor Token Aktivasi</p>
+          </div>
+        </a>
 
-      <div id="tokenBox" class="token-box">-----</div>
+        <div class="topbar-actions">
+          <span id="liveClock" class="clock-chip" aria-label="Jam sekarang">--:--:--</span>
+          <button id="btnFullscreen" class="btn btn-secondary btn-sm" type="button" title="Tampilan layar penuh untuk proyektor kelas">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+            <span>Layar Penuh</span>
+          </button>
+          <a href="./admin.html" class="btn btn-primary btn-sm">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <span>Panel Admin</span>
+          </a>
+        </div>
+      </div>
+    </header>
 
-      <div class="monitor-actions">
-        <div id="refreshPill" class="refresh-pill">
-          <span>🔄</span>
-          <span id="refreshLabel">Auto-refresh aktif (10s)</span>
+    <main class="monitor-page">
+      <section class="monitor-card" aria-live="polite">
+        <div id="liveStatusPill" class="live-status-pill">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveBadgeText">Verifikasi Aktif</span>
         </div>
 
-        <button id="btnRefreshManual" class="btn-refresh-manual" type="button" title="Acak dan perbarui token sekarang">
-          <span class="refresh-icon">↻</span>
-          <span>Refresh Manual</span>
-        </button>
-      </div>
+        <h1 class="monitor-title">TOKEN CBT AKTIF</h1>
+        <p id="monitorSubtitle" class="monitor-subtitle">
+          Halaman otomatis memuat ulang setiap 10 detik untuk memantau perubahan token.
+        </p>
 
-      <p id="statusNote" class="monitor-status-note"></p>
-    </section>
+        <div id="tokenVault" class="token-vault is-clickable" title="Klik untuk menyalin token">
+          <div id="tokenBox" class="token-box">-----</div>
+          <div class="countdown-track" aria-hidden="true">
+            <div id="countdownFill" class="countdown-fill"></div>
+          </div>
+        </div>
+        <p class="token-hint">Klik kotak token atau tombol Salin untuk menyalin kode dengan cepat.</p>
+
+        <div class="monitor-actions">
+          <div id="refreshPill" class="refresh-pill">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+            <span id="refreshLabel">Auto-refresh aktif (10s)</span>
+          </div>
+
+          <button id="btnCopyToken" class="btn-copy-token" type="button" title="Salin token ke clipboard">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span id="copyTokenLabel">Salin</span>
+          </button>
+
+          <button id="btnRefreshManual" class="btn-refresh-manual" type="button" title="Acak dan perbarui token sekarang">
+            <span class="refresh-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+            </span>
+            <span>Refresh Manual</span>
+          </button>
+        </div>
+
+        <div class="monitor-meta-divider"></div>
+        <p id="statusNote" class="monitor-status-note">Menghubungkan ke server token...</p>
+      </section>
+
+      <!-- Kartu download APK otomatis tampil jika admin sudah mengisi URL rilis APK -->
+      <section id="apkDownloadBanner" class="apk-download-card hidden" aria-label="Unduh Aplikasi ExamBrow">
+        <div class="apk-download-info">
+          <div class="apk-icon-box" aria-hidden="true">
+            <svg class="icon icon-lg" viewBox="0 0 24 24">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </div>
+          <div>
+            <div class="apk-download-title">Aplikasi ExamBrow Terbaru</div>
+            <div id="apkVersionMeta" class="apk-download-sub">Versi terbaru tersedia untuk Android</div>
+          </div>
+        </div>
+        <a id="apkDownloadLink" href="#" class="btn btn-soft-blue btn-sm" target="_blank" rel="noopener noreferrer">
+          Unduh APK
+        </a>
+      </section>
+    </main>
 
     <footer class="monitor-footer">
-      <span>&copy; 2026 Monitor Token CBT</span>
+      <span>&copy; 2026 ExamBrow • SMAN 2 Tuban</span>
       <span>•</span>
-      <a href="./admin.html">Panel Admin</a>
+      <span>Aktivasi 1× per Perangkat</span>
+      <span>•</span>
+      <a href="./admin.html">Masuk Panel Admin</a>
     </footer>
-  </main>
+  </div>
 
   <script src="./config.js"></script>
   <script src="./monitor.js"></script>

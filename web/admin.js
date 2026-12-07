@@ -10,10 +10,22 @@
   const loginForm = document.getElementById("loginForm");
   const loginEmail = document.getElementById("loginEmail");
   const loginPassword = document.getElementById("loginPassword");
+  const btnTogglePassword = document.getElementById("btnTogglePassword");
+
+  const kpiTokenValue = document.getElementById("kpiTokenValue");
+  const kpiTokenSub = document.getElementById("kpiTokenSub");
+  const kpiActiveDevices = document.getElementById("kpiActiveDevices");
+  const kpiRevokedDevices = document.getElementById("kpiRevokedDevices");
+  const kpiAppVersion = document.getElementById("kpiAppVersion");
+  const kpiAppVersionSub = document.getElementById("kpiAppVersionSub");
+
+  const tabButtons = document.querySelectorAll(".tab-btn[data-tab]");
+  const tabSections = document.querySelectorAll("[data-section]");
 
   const adminTokenPreview = document.getElementById("adminTokenPreview");
   const adminTokenStatusBadge = document.getElementById("adminTokenStatusBadge");
   const adminTokenUpdated = document.getElementById("adminTokenUpdated");
+  const btnCopyAdminToken = document.getElementById("btnCopyAdminToken");
   const tokenForm = document.getElementById("tokenForm");
   const inputNewToken = document.getElementById("inputNewToken");
   const inputIntervalSeconds = document.getElementById("inputIntervalSeconds");
@@ -51,6 +63,7 @@
   let currentSession = loadSession();
   let currentTokenState = { token: "", active: false, autoRotate: true, intervalSeconds: 10 };
   let adminPreviewTimer = null;
+  let alertAutoHideTimer = null;
   let allDevices = [];
 
   function loadSession() {
@@ -72,12 +85,48 @@
   }
 
   function showAlert(message, type) {
-    globalAlert.textContent = message;
+    clearTimeout(alertAutoHideTimer);
+    globalAlert.innerHTML = "";
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = message;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", "Tutup notifikasi");
+    closeBtn.style.cssText =
+      "border:none;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;font-weight:700;";
+    closeBtn.addEventListener("click", hideAlert);
+
+    globalAlert.append(msgSpan, closeBtn);
     globalAlert.className = `alert ${type === "error" ? "alert-error" : "alert-success"}`;
+
+    if (type !== "error") {
+      alertAutoHideTimer = setTimeout(hideAlert, 5000);
+    }
   }
 
   function hideAlert() {
+    clearTimeout(alertAutoHideTimer);
     globalAlert.className = "alert hidden";
+  }
+
+  function highlightActivePreset(secValue) {
+    const num = String(secValue || "");
+    for (const btn of intervalPresetButtons) {
+      btn.classList.toggle("is-selected", btn.getAttribute("data-sec") === num);
+    }
+  }
+
+  function setActiveTab(tabName) {
+    for (const btn of tabButtons) {
+      btn.classList.toggle("is-active", btn.getAttribute("data-tab") === tabName);
+    }
+    for (const section of tabSections) {
+      const key = section.getAttribute("data-section");
+      const show = tabName === "all" || key === tabName;
+      section.classList.toggle("hidden", !show);
+    }
   }
 
   function authHeaders() {
@@ -144,6 +193,9 @@
           remoteConfigBadge.className = "badge badge-revoked";
           remoteConfigBadge.textContent = code === "PGRST202" ? "Jalankan SQL baru" : "Gagal memuat";
         }
+        if (kpiAppVersionSub) {
+          kpiAppVersionSub.textContent = code === "PGRST202" ? "Perlu jalankan schema.sql" : "Gagal sinkron";
+        }
         return;
       }
       const data = await res.json();
@@ -173,6 +225,19 @@
         data.maintenance_message || "Aplikasi CBT sedang dalam pemeliharaan. Silakan tunggu instruksi pengawas.";
     }
     if (chkMaintenanceMode) chkMaintenanceMode.checked = Boolean(data.maintenance_mode);
+
+    if (kpiAppVersion) kpiAppVersion.textContent = `v${latestName}`;
+    if (kpiAppVersionSub) {
+      if (data.maintenance_mode) {
+        kpiAppVersionSub.textContent = `Build ${latestCode} • Maintenance`;
+      } else if (data.force_update && data.apk_download_url) {
+        kpiAppVersionSub.textContent = `Build ${latestCode} • Wajib update`;
+      } else if (data.apk_download_url) {
+        kpiAppVersionSub.textContent = `Build ${latestCode} • Link APK aktif`;
+      } else {
+        kpiAppVersionSub.textContent = `Build ${latestCode} • Normal`;
+      }
+    }
 
     if (remoteConfigBadge) {
       if (data.maintenance_mode) {
@@ -241,32 +306,46 @@
   function renderCurrentToken(data) {
     const intervalSec = Math.max(3, Number((data && data.rotation_interval_seconds) || 10));
     if (data && data.active && data.token) {
-      adminTokenPreview.className = "token-box";
-      adminTokenPreview.style.minHeight = "64px";
-      adminTokenPreview.style.fontSize = "30px";
-      adminTokenPreview.style.padding = "12px 24px";
+      adminTokenPreview.className = "token-box-admin";
       adminTokenPreview.textContent = data.token;
       adminTokenStatusBadge.className = "badge badge-active";
       adminTokenStatusBadge.textContent = data.auto_rotate === false
         ? "AKTIF (TETAP)"
         : `AKTIF (AUTO ${intervalSec}s)`;
       btnTogglePause.textContent = "Jeda / Nonaktifkan Verifikasi";
+      btnTogglePause.className = "btn btn-soft-danger btn-push-end";
       chkAutoRotate.checked = data.auto_rotate !== false;
+
+      if (kpiTokenValue) {
+        kpiTokenValue.textContent = data.token;
+        kpiTokenValue.style.color = "";
+      }
+      if (kpiTokenSub) {
+        kpiTokenSub.textContent = data.auto_rotate === false
+          ? "Mode token tetap"
+          : `Auto-rotasi tiap ${intervalSec} detik`;
+      }
+
       if (document.activeElement !== inputIntervalSeconds) {
         inputIntervalSeconds.value = String(intervalSec);
+        highlightActivePreset(intervalSec);
       }
       if (!inputNewToken.value || document.activeElement !== inputNewToken) {
         inputNewToken.value = data.token;
       }
     } else {
-      adminTokenPreview.className = "token-box is-paused";
-      adminTokenPreview.style.minHeight = "64px";
-      adminTokenPreview.style.fontSize = "20px";
-      adminTokenPreview.style.padding = "12px 24px";
+      adminTokenPreview.className = "token-box-admin is-paused";
       adminTokenPreview.textContent = "NONAKTIF";
       adminTokenStatusBadge.className = "badge badge-revoked";
       adminTokenStatusBadge.textContent = "DIJEDA";
       btnTogglePause.textContent = "Aktifkan Kembali Token";
+      btnTogglePause.className = "btn btn-primary btn-push-end";
+
+      if (kpiTokenValue) {
+        kpiTokenValue.textContent = "JEDA";
+        kpiTokenValue.style.color = "var(--danger)";
+      }
+      if (kpiTokenSub) kpiTokenSub.textContent = "Verifikasi perangkat baru dijeda";
     }
     adminTokenUpdated.textContent = data && data.updated_at
       ? `Diperbarui: ${new Date(data.updated_at).toLocaleString("id-ID")}`
@@ -280,7 +359,7 @@
         { method: "GET" }
       );
       if (!res.ok) {
-        devicesTableBody.innerHTML = '<tr><td colspan="7">Gagal memuat daftar perangkat.</td></tr>';
+        devicesTableBody.innerHTML = '<tr><td colspan="7" class="empty-cell">Gagal memuat daftar perangkat.</td></tr>';
         return;
       }
       allDevices = await res.json();
@@ -298,6 +377,8 @@
     const totalRevoked = allDevices.filter((r) => Boolean(r.is_revoked)).length;
     if (countActiveDevices) countActiveDevices.textContent = String(totalActive);
     if (countRevokedDevices) countRevokedDevices.textContent = String(totalRevoked);
+    if (kpiActiveDevices) kpiActiveDevices.textContent = String(totalActive);
+    if (kpiRevokedDevices) kpiRevokedDevices.textContent = String(totalRevoked);
 
     const filtered = allDevices.filter((row) => {
       if (statusMode === "active" && row.is_revoked) return false;
@@ -314,7 +395,7 @@
     deviceCount.textContent = String(filtered.length);
 
     if (filtered.length === 0) {
-      devicesTableBody.innerHTML = '<tr><td colspan="7" style="color: #64748b;">Tidak ada perangkat yang cocok.</td></tr>';
+      devicesTableBody.innerHTML = '<tr><td colspan="7" class="empty-cell">Tidak ada perangkat yang cocok dengan filter.</td></tr>';
       return;
     }
 
@@ -323,27 +404,27 @@
       const tr = document.createElement("tr");
 
       const tdId = document.createElement("td");
-      tdId.style.fontFamily = "monospace";
-      tdId.style.fontSize = "12px";
+      tdId.className = "device-id-cell";
       tdId.textContent = row.device_id;
 
       const tdModel = document.createElement("td");
       const modelTitle = document.createElement("div");
       modelTitle.style.fontWeight = "600";
+      modelTitle.style.color = "var(--text-main)";
       modelTitle.textContent = `${row.device_model || "-"} (v${row.app_version || "1.0"})`;
       tdModel.appendChild(modelTitle);
       if (row.device_label) {
-        const labelSub = document.createElement("div");
-        labelSub.style.fontSize = "12px";
-        labelSub.style.color = "#1b7a43";
-        labelSub.style.fontWeight = "600";
-        labelSub.textContent = `🏷 ${row.device_label}`;
+        const labelSub = document.createElement("span");
+        labelSub.className = "device-label-tag";
+        labelSub.textContent = row.device_label;
         tdModel.appendChild(labelSub);
       }
 
       const tdTok = document.createElement("td");
-      tdTok.style.fontWeight = "700";
-      tdTok.textContent = row.activated_token || "-";
+      const tokChip = document.createElement("span");
+      tokChip.className = "token-chip";
+      tokChip.textContent = row.activated_token || "-";
+      tdTok.appendChild(tokChip);
 
       const tdDate = document.createElement("td");
       tdDate.textContent = row.activated_at
@@ -365,6 +446,7 @@
       const btnWrap = document.createElement("div");
       btnWrap.className = "btn-row";
       btnWrap.style.gap = "6px";
+      btnWrap.style.flexWrap = "nowrap";
 
       const btnLabel = document.createElement("button");
       btnLabel.type = "button";
@@ -374,13 +456,13 @@
 
       const btnRevoke = document.createElement("button");
       btnRevoke.type = "button";
-      btnRevoke.className = `btn btn-sm ${row.is_revoked ? "btn-primary" : "btn-secondary"}`;
+      btnRevoke.className = `btn btn-sm ${row.is_revoked ? "btn-primary" : "btn-soft-blue"}`;
       btnRevoke.textContent = row.is_revoked ? "Pulihkan" : "Blokir";
       btnRevoke.addEventListener("click", () => toggleDeviceRevoked(row.device_id, !row.is_revoked));
 
       const btnDelete = document.createElement("button");
       btnDelete.type = "button";
-      btnDelete.className = "btn btn-sm btn-danger";
+      btnDelete.className = "btn btn-sm btn-soft-danger";
       btnDelete.textContent = "Hapus";
       btnDelete.addEventListener("click", () => deleteDevice(row.device_id));
 
@@ -474,6 +556,37 @@
     return out;
   }
 
+  if (btnTogglePassword && loginPassword) {
+    btnTogglePassword.addEventListener("click", () => {
+      loginPassword.type = loginPassword.type === "password" ? "text" : "password";
+    });
+  }
+
+  for (const btn of tabButtons) {
+    btn.addEventListener("click", () => {
+      const tab = btn.getAttribute("data-tab") || "all";
+      setActiveTab(tab);
+    });
+  }
+
+  if (btnCopyAdminToken) {
+    btnCopyAdminToken.addEventListener("click", async () => {
+      if (!currentTokenState.active || !currentTokenState.token) return;
+      try {
+        await navigator.clipboard.writeText(currentTokenState.token);
+        const span = btnCopyAdminToken.querySelector("span");
+        if (span) {
+          span.textContent = "Tersalin!";
+          setTimeout(() => {
+            span.textContent = "Salin";
+          }, 1600);
+        }
+      } catch (_) {
+        showAlert(`Token aktif: ${currentTokenState.token}`, "success");
+      }
+    });
+  }
+
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideAlert();
@@ -521,7 +634,16 @@
   for (const presetBtn of intervalPresetButtons) {
     presetBtn.addEventListener("click", () => {
       const sec = presetBtn.getAttribute("data-sec");
-      if (sec) inputIntervalSeconds.value = sec;
+      if (sec) {
+        inputIntervalSeconds.value = sec;
+        highlightActivePreset(sec);
+      }
+    });
+  }
+
+  if (inputIntervalSeconds) {
+    inputIntervalSeconds.addEventListener("input", () => {
+      highlightActivePreset(inputIntervalSeconds.value);
     });
   }
 
@@ -533,6 +655,7 @@
     const autoRotate = Boolean(chkAutoRotate.checked);
     const intervalSec = readCustomIntervalSeconds();
     inputIntervalSeconds.value = String(intervalSec);
+    highlightActivePreset(intervalSec);
 
     try {
       const res = await apiFetch("/rest/v1/rpc/admin_set_active_token", {
@@ -676,5 +799,6 @@
     }
   }, 10000);
 
+  highlightActivePreset(inputIntervalSeconds ? inputIntervalSeconds.value : "10");
   updateAuthUi();
 })();
