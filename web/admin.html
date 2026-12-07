@@ -20,6 +20,10 @@
         </a>
 
         <div class="topbar-actions">
+          <span id="adminSessionBadge" class="session-pill hidden" title="Sesi admin aktif dengan auto-refresh otomatis">
+            <span class="session-dot" aria-hidden="true"></span>
+            <span id="adminSessionEmail" class="session-email">admin</span>
+          </span>
           <a href="./index.html" class="btn btn-secondary btn-sm">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
@@ -171,7 +175,10 @@
               <div id="adminTokenPreview" class="token-box-admin">-----</div>
               <div>
                 <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Kode Aktivasi Saat Ini</div>
-                <div id="adminTokenUpdated" class="meta-timestamp">Memuat waktu pembaruan...</div>
+                <div class="token-meta-line">
+                  <div id="adminTokenUpdated" class="meta-timestamp">Memuat waktu pembaruan...</div>
+                  <span id="adminTokenCountdown" class="countdown-inline hidden" aria-live="off">--s</span>
+                </div>
               </div>
             </div>
 
@@ -366,28 +373,56 @@
 
         <!-- Card 3: Perangkat Teraktivasi -->
         <section class="admin-card" data-section="devices">
-          <div class="card-header">
-            <div class="card-title-group">
-              <div class="card-icon slate" aria-hidden="true">
-                <svg class="icon icon-lg" viewBox="0 0 24 24">
-                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                  <line x1="12" y1="18" x2="12.01" y2="18" />
-                </svg>
-              </div>
-              <div>
-                <h2>Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
-                <div class="btn-row" style="margin-top: 6px; gap: 6px;">
-                  <span class="badge badge-active">Aktif: <strong id="countActiveDevices">0</strong></span>
-                  <span class="badge badge-revoked">Diblokir: <strong id="countRevokedDevices">0</strong></span>
+          <div class="devices-header-stack">
+            <div class="devices-header-top">
+              <div class="card-title-group">
+                <div class="card-icon slate" aria-hidden="true">
+                  <svg class="icon icon-lg" viewBox="0 0 24 24">
+                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                    <line x1="12" y1="18" x2="12.01" y2="18" />
+                  </svg>
                 </div>
+                <div>
+                  <h2>Perangkat Teraktivasi (<span id="deviceCount">0</span>)</h2>
+                  <div class="btn-row" style="margin-top: 6px; gap: 6px;">
+                    <span class="badge badge-active">Aktif: <strong id="countActiveDevices">0</strong></span>
+                    <span class="badge badge-revoked">Diblokir: <strong id="countRevokedDevices">0</strong></span>
+                    <span id="countOutdatedBadge" class="badge badge-warn hidden">Perlu Update: <strong id="countOutdatedDevices">0</strong></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="btn-row" style="gap: 8px;">
+                <button id="btnExportCsv" class="btn btn-secondary btn-sm" type="button" title="Unduh data perangkat (hasil filter saat ini) ke file CSV / Excel">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Export CSV</span>
+                </button>
+
+                <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <polyline points="1 20 1 14 7 14" />
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                  </svg>
+                  <span>Refresh</span>
+                </button>
               </div>
             </div>
 
             <div class="devices-toolbar">
-              <select id="deviceStatusFilter" class="input-field" style="width: 150px;" aria-label="Filter status perangkat">
+              <select id="deviceStatusFilter" class="input-field devices-toolbar-select" aria-label="Filter status perangkat">
                 <option value="all">Semua Status</option>
                 <option value="active">Terverifikasi</option>
                 <option value="revoked">Diblokir</option>
+                <option value="outdated">Perlu Update APK</option>
+              </select>
+
+              <select id="deviceVersionFilter" class="input-field devices-toolbar-select" aria-label="Filter versi APK">
+                <option value="all">Semua Versi APK</option>
               </select>
 
               <div class="search-box">
@@ -395,17 +430,30 @@
                   <circle cx="11" cy="11" r="8" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model / Label..." style="width: 220px;" />
+                <input id="deviceSearch" class="input-field" type="search" placeholder="Cari ID / Model / Label / Token..." />
               </div>
 
-              <button id="btnRefreshDevices" class="btn btn-secondary btn-sm" type="button">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <polyline points="23 4 23 10 17 10" />
-                  <polyline points="1 20 1 14 7 14" />
-                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                </svg>
-                <span>Refresh</span>
+              <button id="btnResetDeviceFilters" class="btn btn-secondary btn-sm hidden" type="button">
+                Reset Filter
               </button>
+            </div>
+          </div>
+
+          <!-- Bulk Action Bar (muncul saat >= 1 perangkat dicentang) -->
+          <div id="bulkActionBar" class="bulk-bar hidden" role="region" aria-label="Aksi massal perangkat">
+            <div class="bulk-bar-info">
+              <span id="bulkSelectedCount" class="bulk-count-pill">0</span>
+              <span>perangkat dipilih</span>
+              <button id="btnSelectAllFiltered" class="btn-link-inline hidden" type="button">
+                Pilih semua hasil filter
+              </button>
+            </div>
+            <div class="btn-row" style="gap: 6px;">
+              <button id="btnBulkBlock" class="btn btn-soft-blue btn-sm" type="button">Blokir Terpilih</button>
+              <button id="btnBulkRestore" class="btn btn-primary btn-sm" type="button">Pulihkan Terpilih</button>
+              <button id="btnBulkExportCsv" class="btn btn-secondary btn-sm" type="button">Export Terpilih</button>
+              <button id="btnBulkDelete" class="btn btn-soft-danger btn-sm" type="button">Hapus Terpilih</button>
+              <button id="btnBulkClear" class="btn btn-secondary btn-sm" type="button">Batal</button>
             </div>
           </div>
 
@@ -413,19 +461,58 @@
             <table>
               <thead>
                 <tr>
+                  <th class="col-check">
+                    <input id="chkSelectAllDevices" class="table-checkbox" type="checkbox" aria-label="Pilih semua perangkat di halaman ini" />
+                  </th>
                   <th>Device ID</th>
-                  <th>Model &amp; Label</th>
+                  <th class="is-sortable" data-sort="model" aria-sort="none">
+                    <button type="button" class="sort-btn">
+                      <span>Model &amp; Label</span>
+                      <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
                   <th>Token</th>
-                  <th>Waktu Aktivasi</th>
-                  <th>Terakhir Aktif</th>
-                  <th>Status</th>
+                  <th class="is-sortable is-sorted-desc" data-sort="activated_at" aria-sort="descending">
+                    <button type="button" class="sort-btn">
+                      <span>Waktu Aktivasi</span>
+                      <span class="sort-indicator" aria-hidden="true">↓</span>
+                    </button>
+                  </th>
+                  <th class="is-sortable" data-sort="last_verified_at" aria-sort="none">
+                    <button type="button" class="sort-btn">
+                      <span>Terakhir Aktif</span>
+                      <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th class="is-sortable" data-sort="status" aria-sort="none">
+                    <button type="button" class="sort-btn">
+                      <span>Status</span>
+                      <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
                   <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="devicesTableBody">
-                <tr><td colspan="7" class="empty-cell">Memuat daftar perangkat...</td></tr>
+                <tr><td colspan="8" class="empty-cell">Memuat daftar perangkat...</td></tr>
               </tbody>
             </table>
+          </div>
+
+          <div id="devicesPagination" class="pagination-bar">
+            <div id="paginationInfo">Menampilkan 0 perangkat</div>
+            <div class="pagination-controls">
+              <label for="devicePageSize" style="font-size: 12px; color: var(--text-muted);">Baris:</label>
+              <select id="devicePageSize" class="input-field page-size-select" aria-label="Jumlah baris per halaman">
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="250">250</option>
+              </select>
+              <button id="btnPrevPage" class="btn btn-secondary btn-sm" type="button" disabled>‹ Prev</button>
+              <span id="pageIndicator" class="page-indicator">1 / 1</span>
+              <button id="btnNextPage" class="btn btn-secondary btn-sm" type="button" disabled>Next ›</button>
+            </div>
           </div>
         </section>
       </div>
@@ -436,6 +523,34 @@
       <span>•</span>
       <a href="./index.html">Buka Monitor Publik</a>
     </footer>
+  </div>
+
+  <!-- Reusable Modern Modal Dialog (menggantikan prompt/confirm bawaan browser) -->
+  <div id="appModalBackdrop" class="modal-backdrop hidden" role="presentation">
+    <div id="appModalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalMessage">
+      <div class="modal-header">
+        <div id="modalIcon" class="modal-icon green" aria-hidden="true"></div>
+        <div class="modal-title-wrap">
+          <h3 id="modalTitle" class="modal-title">Konfirmasi</h3>
+          <p id="modalMessage" class="modal-message"></p>
+        </div>
+        <button id="btnModalClose" class="modal-close" type="button" aria-label="Tutup dialog">&times;</button>
+      </div>
+
+      <div id="modalBody" class="modal-body hidden">
+        <div id="modalDetailBox" class="modal-detail-box hidden"></div>
+        <div id="modalInputWrap" class="modal-input-wrap hidden">
+          <label id="modalInputLabel" for="modalInput">Label</label>
+          <input id="modalInput" class="input-field" type="text" maxlength="80" autocomplete="off" />
+          <p id="modalInputHint" class="modal-input-hint hidden"></p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btnModalCancel" class="btn btn-secondary" type="button">Batal</button>
+        <button id="btnModalConfirm" class="btn btn-primary" type="button">Konfirmasi</button>
+      </div>
+    </div>
   </div>
 
   <script src="./config.js"></script>

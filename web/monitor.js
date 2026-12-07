@@ -134,7 +134,7 @@
     }
   }
 
-  async function fetchActiveToken(forceRotate = false) {
+  async function fetchActiveToken(manualReload = false) {
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_PUBLISHABLE_KEY) {
       renderError("Konfigurasi Supabase belum diisi.");
       return;
@@ -142,7 +142,7 @@
     if (isFetching) return;
 
     isFetching = true;
-    if (forceRotate) {
+    if (manualReload) {
       btnRefreshManual.disabled = true;
       btnRefreshManual.classList.add("is-spinning");
     }
@@ -155,7 +155,8 @@
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: JSON.stringify({ p_force_rotate: Boolean(forceRotate) })
+        // Publik hanya memuat ulang token aktif; acak paksa khusus di Panel Admin
+        body: JSON.stringify({ p_force_rotate: false })
       });
 
       if (!res.ok) {
@@ -183,7 +184,7 @@
 
         activeIntervalSec = Math.max(3, Number(data.rotation_interval_seconds || defaultIntervalSec));
         const serverRemaining = Number(data.seconds_until_next_rotation || activeIntervalSec);
-        remainingSec = forceRotate ? activeIntervalSec : Math.max(1, Math.min(activeIntervalSec, serverRemaining));
+        remainingSec = Math.max(1, Math.min(activeIntervalSec, serverRemaining));
 
         if (!isAutoRotateEnabled) {
           setStatusPill("", "Token Tetap Aktif");

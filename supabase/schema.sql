@@ -100,8 +100,8 @@ DROP FUNCTION IF EXISTS public.get_active_app_token(BOOLEAN);
 DROP FUNCTION IF EXISTS public.admin_set_active_token(TEXT, BOOLEAN, TEXT);
 DROP FUNCTION IF EXISTS public.admin_set_active_token(TEXT, BOOLEAN, TEXT, BOOLEAN, INTEGER);
 
--- 5. RPC Publik: Ambil token aktif (otomatis rotasi random tiap 10 detik jika auto_rotate=TRUE,
---    atau langsung rotasi paksa saat p_force_rotate=TRUE dari tombol Refresh Manual)
+-- 5. RPC Publik: Ambil token aktif (otomatis rotasi random sesuai interval jika auto_rotate=TRUE;
+--    p_force_rotate=TRUE hanya dihormati untuk admin authenticated agar anon tidak bisa acak paksa)
 CREATE OR REPLACE FUNCTION public.get_active_app_token(p_force_rotate BOOLEAN DEFAULT FALSE)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -115,6 +115,9 @@ DECLARE
     v_new_token TEXT;
     v_now TIMESTAMPTZ := CLOCK_TIMESTAMP();
     v_remaining INTEGER;
+    v_force_rotate BOOLEAN := COALESCE(p_force_rotate, FALSE)
+        AND auth.role() = 'authenticated'
+        AND auth.uid() IS NOT NULL;
 BEGIN
     -- Kunci transaksi singkat agar 2 browser yang refresh bersamaan tidak menghasilkan token ganda
     PERFORM pg_advisory_xact_lock(902102026);
@@ -140,7 +143,7 @@ BEGIN
     v_interval_sec := LEAST(86400, GREATEST(3, COALESCE(v_row.rotation_interval_seconds, 10)));
     v_elapsed := EXTRACT(EPOCH FROM (v_now - v_row.updated_at));
 
-    IF p_force_rotate OR (v_row.auto_rotate AND v_elapsed >= v_interval_sec) THEN
+    IF v_force_rotate OR (v_row.auto_rotate AND v_elapsed >= v_interval_sec) THEN
         LOOP
             v_new_token := public.generate_random_cbt_token(5);
             EXIT WHEN v_new_token <> v_row.token_code
@@ -152,9 +155,9 @@ BEGIN
 
         UPDATE public.app_activation_tokens
         SET
-            previous_token_code = CASE WHEN p_force_rotate THEN NULL ELSE v_row.token_code END,
+            previous_token_code = CASE WHEN v_force_rotate THEN NULL ELSE v_row.token_code END,
             previous_token_valid_until = CASE
-                WHEN p_force_rotate THEN NULL
+                WHEN v_force_rotate THEN NULL
                 ELSE v_now + MAKE_INTERVAL(secs => LEAST(v_interval_sec, 15))
             END,
             token_code = v_new_token,
