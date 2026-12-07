@@ -6,8 +6,18 @@
   <title>Monitor Token CBT — SMAN 2 Tuban</title>
   <link rel="icon" type="image/png" href="./logo.png" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>try{if(localStorage.getItem("cbt_smada_theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(_){}</script>
 </head>
 <body>
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+    <span class="ambient-grid"></span>
+  </div>
+
+  <div id="monitorToast" class="floating-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
   <div class="monitor-shell">
     <header class="site-topbar">
       <div class="site-topbar-inner">
@@ -21,7 +31,23 @@
 
         <div class="topbar-actions">
           <span id="liveClock" class="clock-chip" aria-label="Jam sekarang">--:--:--</span>
-          <a id="btnTopbarDownload" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.1.apk" class="btn btn-soft-blue btn-sm" title="Unduh aplikasi ExamBrow Android terbaru">
+          <button id="btnThemeToggle" class="btn btn-secondary btn-sm btn-icon-only theme-toggle-btn" type="button" title="Ganti tema terang / gelap" aria-label="Ganti tema terang atau gelap">
+            <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+          </button>
+          <a id="btnTopbarDownload" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.1.apk" class="btn btn-soft-blue btn-sm btn-dl-anim" title="Unduh aplikasi ExamBrow Android terbaru">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
@@ -59,9 +85,15 @@
         </p>
 
         <div id="tokenVault" class="token-vault is-clickable" title="Klik untuk menyalin token">
-          <div id="tokenBox" class="token-box">-----</div>
+          <div id="tokenBox" class="token-box is-tiled" aria-label="Memuat token aktif">
+            <span class="token-char is-skeleton" style="--char-i:0">&ndash;</span>
+            <span class="token-char is-skeleton" style="--char-i:1">&ndash;</span>
+            <span class="token-char is-skeleton" style="--char-i:2">&ndash;</span>
+            <span class="token-char is-skeleton" style="--char-i:3">&ndash;</span>
+            <span class="token-char is-skeleton" style="--char-i:4">&ndash;</span>
+          </div>
           <div class="countdown-track" aria-hidden="true">
-            <div id="countdownFill" class="countdown-fill"></div>
+            <div id="countdownFill" class="countdown-fill is-monitoring"></div>
           </div>
         </div>
         <p class="token-hint">Klik kotak token atau tombol Salin untuk menyalin kode dengan cepat.</p>
@@ -128,7 +160,7 @@
               </svg>
               <span id="copyApkLinkLabel">Salin Link</span>
             </button>
-            <a id="apkDownloadLink" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.1.apk" class="btn btn-primary btn-sm">
+            <a id="apkDownloadLink" href="./ExamBrow-latest.apk" download="ExamBrow-SMADA-v1.1.apk" class="btn btn-primary btn-sm btn-dl-anim">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />

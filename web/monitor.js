@@ -15,6 +15,9 @@
   const btnCopyToken = document.getElementById("btnCopyToken");
   const copyTokenLabel = document.getElementById("copyTokenLabel");
   const btnFullscreen = document.getElementById("btnFullscreen");
+  const btnThemeToggle = document.getElementById("btnThemeToggle");
+  const monitorToast = document.getElementById("monitorToast");
+  const monitorCard = document.querySelector(".monitor-card");
 
   const btnTopbarDownload = document.getElementById("btnTopbarDownload");
   const apkDownloadBanner = document.getElementById("apkDownloadBanner");
@@ -30,6 +33,8 @@
   const DEFAULT_GITHUB_REPO = cfg.GITHUB_REPO || "fr6382211-svg/cbt-smada-exambrow";
   const GH_CACHE_KEY = "cbt_gh_latest_apk_cache_v1";
   const GH_CACHE_TTL_MS = 15 * 60 * 1000;
+  const THEME_STORAGE_KEY = "cbt_smada_theme";
+  const TOKEN_SCRAMBLE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const FALLBACK_APK = {
     url: "./ExamBrow-latest.apk",
     versionName: "1.1",
@@ -52,6 +57,153 @@
   let pollTickCounter = 0;
   let copyResetTimer = null;
   let copyApkResetTimer = null;
+  let toastHideTimer = null;
+  let scrambleTimers = [];
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    if (btnThemeToggle) {
+      const label = isDark ? "Beralih ke tema terang" : "Beralih ke tema gelap";
+      btnThemeToggle.title = label;
+      btnThemeToggle.setAttribute("aria-label", label);
+    }
+  }
+
+  function initThemeToggle() {
+    let saved = "light";
+    try {
+      saved = localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+    } catch (_) {
+      saved = "light";
+    }
+    applyTheme(saved);
+
+    if (btnThemeToggle) {
+      btnThemeToggle.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch (_) {
+          // ignore storage quota/privacy denials
+        }
+        showToast(next === "dark" ? "Tema gelap diaktifkan" : "Tema terang diaktifkan");
+      });
+    }
+
+    window.addEventListener("storage", (event) => {
+      if (event.key === THEME_STORAGE_KEY) {
+        applyTheme(event.newValue === "dark" ? "dark" : "light");
+      }
+    });
+  }
+
+  function initCardSpotlights() {
+    if (prefersReducedMotion()) return;
+    if (window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const targets = [monitorCard, apkDownloadBanner].filter(Boolean);
+    for (const el of targets) {
+      el.addEventListener("mousemove", (event) => {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${(event.clientX - rect.left).toFixed(1)}px`);
+        el.style.setProperty("--my", `${(event.clientY - rect.top).toFixed(1)}px`);
+      }, { passive: true });
+    }
+  }
+
+  function showToast(message, variant = "") {
+    if (!monitorToast || !message) return;
+    clearTimeout(toastHideTimer);
+    monitorToast.textContent = message;
+    monitorToast.className = "floating-toast" + (variant ? ` is-${variant}` : "");
+    void monitorToast.offsetWidth;
+    monitorToast.classList.add("is-visible");
+    toastHideTimer = setTimeout(() => {
+      monitorToast.classList.remove("is-visible");
+    }, 2400);
+  }
+
+  function retriggerClass(el, className, durationMs = 900) {
+    if (!el || prefersReducedMotion()) return;
+    const key = `_anim_${className}`;
+    if (el[key]) clearTimeout(el[key]);
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    if (durationMs > 0) {
+      el[key] = setTimeout(() => {
+        el.classList.remove(className);
+        el[key] = null;
+      }, durationMs);
+    }
+  }
+
+  function clearScrambleTimers() {
+    for (const tid of scrambleTimers) {
+      clearTimeout(tid);
+    }
+    scrambleTimers = [];
+  }
+
+  function renderTokenTiles(token, animate = true, rotatedReason = "") {
+    clearScrambleTimers();
+    const chars = Array.from(String(token || ""));
+    const sizeClass = chars.length > 10 ? " is-compact" : (chars.length > 6 ? " is-medium" : "");
+    tokenBox.className = `token-box is-tiled${sizeClass}`;
+    tokenBox.setAttribute("aria-label", `Token aktif: ${chars.join(" ")}`);
+
+    const frag = document.createDocumentFragment();
+    const reduce = prefersReducedMotion();
+    const shouldAnimate = animate && !reduce;
+
+    chars.forEach((finalChar, idx) => {
+      const tile = document.createElement("span");
+      tile.className = shouldAnimate ? "token-char is-flipping" : "token-char";
+      tile.style.setProperty("--char-i", String(idx));
+
+      if (shouldAnimate && chars.length <= 12) {
+        tile.classList.add("is-scrambling");
+        tile.textContent = TOKEN_SCRAMBLE_ALPHABET[Math.floor(Math.random() * TOKEN_SCRAMBLE_ALPHABET.length)];
+        const baseDelay = idx * 45;
+        const steps = 3;
+        for (let step = 1; step <= steps; step++) {
+          const tid = setTimeout(() => {
+            if (step < steps) {
+              tile.textContent = TOKEN_SCRAMBLE_ALPHABET[Math.floor(Math.random() * TOKEN_SCRAMBLE_ALPHABET.length)];
+            } else {
+              tile.textContent = finalChar;
+              tile.classList.remove("is-scrambling");
+            }
+          }, baseDelay + step * 44);
+          scrambleTimers.push(tid);
+        }
+      } else {
+        tile.textContent = finalChar;
+      }
+      frag.appendChild(tile);
+    });
+
+    tokenBox.replaceChildren(frag);
+
+    if (shouldAnimate && tokenVault) {
+      retriggerClass(tokenVault, "is-sweeping", 780);
+      if (rotatedReason === "used") {
+        retriggerClass(tokenVault, "is-used-flash", 1000);
+        showToast("Token baru otomatis dibuat • kode sebelumnya baru dipakai", "info");
+      }
+    } else if (rotatedReason === "used") {
+      showToast("Token baru otomatis dibuat • kode sebelumnya baru dipakai", "info");
+    }
+  }
 
   function updateClock() {
     if (!liveClock) return;
@@ -67,14 +219,16 @@
     if (!countdownFill) return;
     if (!currentActiveToken) {
       countdownFill.style.width = "0%";
-      countdownFill.classList.remove("is-ending");
+      countdownFill.classList.remove("is-ending", "is-monitoring");
       return;
     }
     if (!isAutoRotateEnabled) {
       countdownFill.style.width = "100%";
       countdownFill.classList.remove("is-ending");
+      countdownFill.classList.toggle("is-monitoring", isRotateOnUseEnabled);
       return;
     }
+    countdownFill.classList.remove("is-monitoring");
     const ratio = Math.max(0, Math.min(1, remainingSec / Math.max(1, activeIntervalSec)));
     countdownFill.style.width = `${(ratio * 100).toFixed(1)}%`;
     if (remainingSec <= Math.min(3, Math.ceil(activeIntervalSec * 0.3))) {
@@ -88,12 +242,6 @@
     if (!liveStatusPill || !liveBadgeText) return;
     liveStatusPill.className = "live-status-pill" + (state ? ` ${state}` : "");
     liveBadgeText.textContent = text;
-  }
-
-  function triggerTokenPop() {
-    tokenBox.classList.remove("token-pop");
-    void tokenBox.offsetWidth;
-    tokenBox.classList.add("token-pop");
   }
 
   async function writeClipboard(text) {
@@ -118,6 +266,8 @@
       await writeClipboard(currentActiveToken);
       if (btnCopyToken) btnCopyToken.classList.add("is-copied");
       if (copyTokenLabel) copyTokenLabel.textContent = "Tersalin!";
+      retriggerClass(tokenVault, "is-copied-flash", 540);
+      showToast(`Token ${currentActiveToken} berhasil disalin!`);
       clearTimeout(copyResetTimer);
       copyResetTimer = setTimeout(() => {
         if (btnCopyToken) btnCopyToken.classList.remove("is-copied");
@@ -133,6 +283,7 @@
     try {
       await writeClipboard(apkDownloadLink.href);
       if (copyApkLinkLabel) copyApkLinkLabel.textContent = "Link Tersalin!";
+      showToast("Link unduh APK berhasil disalin!");
       clearTimeout(copyApkResetTimer);
       copyApkResetTimer = setTimeout(() => {
         if (copyApkLinkLabel) copyApkLinkLabel.textContent = "Salin Link";
@@ -368,17 +519,23 @@
       pollTickCounter = 0;
       if (data && data.active && data.token) {
         const nextToken = String(data.token).trim().toUpperCase();
+        const hadPrevToken = Boolean(currentActiveToken);
         const tokenChanged = nextToken !== currentActiveToken;
         currentActiveToken = nextToken;
         isAutoRotateEnabled = data.auto_rotate !== false;
         isRotateOnUseEnabled = data.rotate_on_use !== undefined ? Boolean(data.rotate_on_use) : true;
         const rotatedReason = String(data.last_rotated_reason || "");
 
-        tokenBox.className = "token-box";
-        tokenBox.textContent = nextToken;
-        if (tokenVault) tokenVault.className = "token-vault is-clickable";
+        if (tokenVault) {
+          tokenVault.classList.remove("is-paused", "is-error");
+          tokenVault.classList.add("is-clickable");
+        }
         if (btnCopyToken) btnCopyToken.disabled = false;
-        if (tokenChanged) triggerTokenPop();
+        if (tokenChanged) {
+          renderTokenTiles(nextToken, true, hadPrevToken ? rotatedReason : "");
+        } else if (!tokenBox.classList.contains("is-tiled")) {
+          renderTokenTiles(nextToken, false, "");
+        }
 
         activeIntervalSec = Math.max(3, Number(data.rotation_interval_seconds || defaultIntervalSec));
         const serverRemaining = Number(data.seconds_until_next_rotation || activeIntervalSec);
@@ -411,10 +568,12 @@
           statusNote.textContent = modeText;
         }
       } else {
+        clearScrambleTimers();
         currentActiveToken = "";
         isAutoRotateEnabled = false;
         isRotateOnUseEnabled = false;
         tokenBox.className = "token-box is-paused";
+        tokenBox.setAttribute("aria-label", "Verifikasi nonaktif");
         tokenBox.textContent = "NONAKTIF";
         if (tokenVault) tokenVault.className = "token-vault is-paused";
         if (btnCopyToken) btnCopyToken.disabled = true;
@@ -438,8 +597,10 @@
   }
 
   function renderError(message) {
+    clearScrambleTimers();
     currentActiveToken = "";
     tokenBox.className = "token-box is-error";
+    tokenBox.setAttribute("aria-label", message);
     tokenBox.textContent = message;
     if (tokenVault) tokenVault.className = "token-vault is-error";
     if (btnCopyToken) btnCopyToken.disabled = true;
@@ -567,6 +728,8 @@
     });
   }
 
+  initThemeToggle();
+  initCardSpotlights();
   updateClock();
   fetchActiveToken(false);
   fetchPublicApkBanner();

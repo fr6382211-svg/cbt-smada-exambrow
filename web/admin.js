@@ -128,9 +128,104 @@
     lastRotatedReason: "init",
     intervalSeconds: 10
   };
+  const btnThemeToggle = document.getElementById("btnThemeToggle");
+  const THEME_STORAGE_KEY = "cbt_smada_theme";
+
   let isLoadingToken = false;
   let hasSyncedTokenForm = false;
+  let lastRenderedAdminToken = "";
   let adminRemainingSec = 10;
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function applyAdminTheme(theme) {
+    const isDark = theme === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    if (btnThemeToggle) {
+      const label = isDark ? "Beralih ke tema terang" : "Beralih ke tema gelap";
+      btnThemeToggle.title = label;
+      btnThemeToggle.setAttribute("aria-label", label);
+    }
+  }
+
+  function initAdminThemeToggle() {
+    let saved = "light";
+    try {
+      saved = localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+    } catch (_) {
+      saved = "light";
+    }
+    applyAdminTheme(saved);
+
+    if (btnThemeToggle) {
+      btnThemeToggle.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyAdminTheme(next);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch (_) {
+          // ignore storage denials
+        }
+      });
+    }
+
+    window.addEventListener("storage", (event) => {
+      if (event.key === THEME_STORAGE_KEY) {
+        applyAdminTheme(event.newValue === "dark" ? "dark" : "light");
+      }
+    });
+  }
+
+  function triggerElementAnim(el, className) {
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+  }
+
+  function animateNumericKpi(el, targetValue) {
+    if (!el) return;
+    const target = Math.max(0, Number(targetValue) || 0);
+    const prevRaw = el.dataset.kpiNum;
+    const prev = prevRaw !== undefined ? Number(prevRaw) : NaN;
+    el.dataset.kpiNum = String(target);
+
+    if (prev === target) {
+      el.textContent = String(target);
+      return;
+    }
+
+    if (prefersReducedMotion() || Number.isNaN(prev) || Math.abs(target - prev) <= 1) {
+      el.textContent = String(target);
+      if (!Number.isNaN(prev)) triggerElementAnim(el, "is-updated");
+      return;
+    }
+
+    const startTime = performance.now();
+    const duration = 380;
+    const delta = target - prev;
+    if (el._kpiRafId) cancelAnimationFrame(el._kpiRafId);
+
+    const step = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = String(Math.round(prev + delta * eased));
+      if (progress < 1) {
+        el._kpiRafId = requestAnimationFrame(step);
+      } else {
+        el.textContent = String(target);
+        el._kpiRafId = null;
+        triggerElementAnim(el, "is-updated");
+      }
+    };
+    el._kpiRafId = requestAnimationFrame(step);
+  }
   let adminPreviewTimer = null;
   let adminCountdownTimer = null;
   let alertAutoHideTimer = null;
@@ -252,6 +347,7 @@
       adminCountdownTimer = null;
     }
     hasSyncedTokenForm = false;
+    lastRenderedAdminToken = "";
   }
 
   function scheduleSessionRefresh() {
@@ -627,6 +723,9 @@
       const key = section.getAttribute("data-section");
       const show = valid === "all" || key === valid;
       section.classList.toggle("hidden", !show);
+      if (show) {
+        triggerElementAnim(section, "is-tab-entering");
+      }
     }
     try {
       sessionStorage.setItem(ACTIVE_TAB_STORAGE_KEY, valid);
@@ -943,8 +1042,13 @@
     const rotatedReason = String((data && data.last_rotated_reason) || "");
 
     if (data && data.active && data.token) {
+      const tokenChanged = lastRenderedAdminToken && lastRenderedAdminToken !== data.token;
+      lastRenderedAdminToken = data.token;
       adminTokenPreview.className = "token-box-admin";
       adminTokenPreview.textContent = data.token;
+      if (tokenChanged) {
+        triggerElementAnim(adminTokenPreview, "admin-token-pop");
+      }
       adminTokenStatusBadge.className = "badge badge-active";
       if (isAuto && isRotateOnUse) {
         adminTokenStatusBadge.textContent = `AKTIF (AUTO ${intervalSec}s • 1x PAKAI)`;
@@ -966,6 +1070,9 @@
       if (kpiTokenValue) {
         kpiTokenValue.textContent = data.token;
         kpiTokenValue.style.color = "";
+        if (tokenChanged) {
+          triggerElementAnim(kpiTokenValue, "is-updated");
+        }
       }
       if (kpiTokenSub) {
         if (isAuto) {
@@ -1233,8 +1340,8 @@
 
     if (countActiveDevices) countActiveDevices.textContent = String(totalActive);
     if (countRevokedDevices) countRevokedDevices.textContent = String(totalRevoked);
-    if (kpiActiveDevices) kpiActiveDevices.textContent = String(totalActive);
-    if (kpiRevokedDevices) kpiRevokedDevices.textContent = String(totalRevoked);
+    animateNumericKpi(kpiActiveDevices, totalActive);
+    animateNumericKpi(kpiRevokedDevices, totalRevoked);
     if (countOutdatedBadge && countOutdatedDevices) {
       countOutdatedDevices.textContent = String(totalOutdated);
       countOutdatedBadge.classList.toggle("hidden", totalOutdated === 0);
@@ -2219,6 +2326,7 @@
     }
   }, 10000);
 
+  initAdminThemeToggle();
   restoreActiveTab();
   highlightActivePreset(inputIntervalSeconds ? inputIntervalSeconds.value : "10");
   updateAuthUi();
